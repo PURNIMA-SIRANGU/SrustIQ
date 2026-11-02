@@ -1,306 +1,349 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { Canvas } from "@react-three/fiber";
 import { motion, AnimatePresence } from "framer-motion";
-import { EarthModel, IntroPhase } from "./earth-model";
+import {
+  EarthModel,
+  InfinityParticleBlast,
+  IntroPhase,
+} from "./earth-model";
 import { CosmicStarfield } from "./cosmic-starfield";
 
 interface CinematicIntroProps {
-  onComplete: () => void;
+  onComplete?: () => void;
+  scrollProgress?: number;
+  hasScrolled?: boolean;
+  onScrollPromptClick?: () => void;
 }
 
-export function CinematicIntro({ onComplete }: CinematicIntroProps) {
-  const [phase, setPhase] = useState<IntroPhase>("text-intro");
-
+export function CinematicIntro({
+  onComplete,
+  scrollProgress = 0,
+  hasScrolled = false,
+  onScrollPromptClick,
+}: CinematicIntroProps) {
+  const [phase, setPhase] = useState<IntroPhase>("infinity-form");
   const qLetterRef = useRef<HTMLSpanElement | null>(null);
-  const touchStartY = useRef<number | null>(null);
 
-  // Trigger exit to homepage smoothly
-  const triggerScrollExit = useCallback(() => {
-    setPhase((prev) => {
-      if (prev === "exiting" || prev !== "ready-to-scroll") return prev;
-      setTimeout(() => {
-        onComplete();
-      }, 950); // Silky smooth transition duration
-      return "exiting";
-    });
-  }, [onComplete]);
+  const hasRunRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
-  // Choreography Timeline
   useEffect(() => {
-    // 1.1s: Earth ignites right inside the circular bowl of "Q"
-    const t1 = setTimeout(() => {
+    if (hasRunRef.current) return;
+    hasRunRef.current = true;
+
+    // 0.0s -> 2.4s: Infinity symbol draws itself stroke-by-stroke on pitch-black screen
+    // 2.4s: Drawn Infinity symbol blasts outward into floating particles
+    const tFlow = setTimeout(() => {
+      setPhase("infinity-flow");
+    }, 2400);
+
+    // 3.6s: SrustIQ metallic letters appear
+    const tText = setTimeout(() => {
+      setPhase("text-intro");
+    }, 3600);
+
+    // 4.8s: Earth ignites inside Q
+    const tSpawnQ = setTimeout(() => {
       setPhase("spawn-in-q");
-    }, 1100);
+    }, 4800);
 
-    // 2.0s: Earth launches out of "Q" while SrustIQ MAXIMIZES
-    const t2 = setTimeout(() => {
+    // 5.7s: Earth emerges from Q and settles below SrustIQ
+    const tEmerge = setTimeout(() => {
       setPhase("emerge-from-q");
-    }, 2000);
+    }, 5700);
 
-    // 3.8s: Earth fully settles into orbit -> "Scroll down" prompt unlocks
-    const t3 = setTimeout(() => {
+    // 7.1s: Animation done -> Show "Scroll down to explore"
+    const tReady = setTimeout(() => {
       setPhase("ready-to-scroll");
-    }, 3800);
+      onCompleteRef.current?.();
+    }, 7100);
 
     return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
+      clearTimeout(tFlow);
+      clearTimeout(tText);
+      clearTimeout(tSpawnQ);
+      clearTimeout(tEmerge);
+      clearTimeout(tReady);
     };
   }, []);
 
-  // Listen for user Scroll Down AFTER Earth has settled down
-  useEffect(() => {
-    if (phase !== "ready-to-scroll") return;
-
-    const handleWheel = (e: WheelEvent) => {
-      if (e.deltaY > 8) {
-        triggerScrollExit();
-      }
-    };
-
-    const handleTouchStart = (e: TouchEvent) => {
-      touchStartY.current = e.touches[0].clientY;
-    };
-
-    const handleTouchMove = (e: TouchEvent) => {
-      if (touchStartY.current === null) return;
-      const deltaY = touchStartY.current - e.touches[0].clientY;
-      if (deltaY > 15) {
-        triggerScrollExit();
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") {
-        triggerScrollExit();
-      }
-    };
-
-    window.addEventListener("wheel", handleWheel, { passive: true });
-    window.addEventListener("touchstart", handleTouchStart, { passive: true });
-    window.addEventListener("touchmove", handleTouchMove, { passive: true });
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("wheel", handleWheel);
-      window.removeEventListener("touchstart", handleTouchStart);
-      window.removeEventListener("touchmove", handleTouchMove);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [phase, triggerScrollExit]);
-
   const prefixLetters = ["S", "r", "u", "s", "t", "I"];
+  const showTypography =
+    phase === "text-intro" ||
+    phase === "spawn-in-q" ||
+    phase === "emerge-from-q" ||
+    phase === "ready-to-scroll";
   const isEarthExpanded =
-    phase === "emerge-from-q" || phase === "ready-to-scroll" || phase === "exiting";
+    phase === "emerge-from-q" || phase === "ready-to-scroll";
+
+  const showAmbientAtmosphere =
+    phase === "emerge-from-q" || phase === "ready-to-scroll";
+
+  // Subtle dimming only after scrolling deeper into the cards section
+  const dimOpacity = Math.max(0, Math.min((scrollProgress - 0.18) * 0.65, 0.55));
 
   return (
-    <AnimatePresence>
-      {phase !== "exiting" && (
-        <motion.div
-          initial={{ opacity: 1 }}
-          exit={{ opacity: 0, scale: 1.06, filter: "blur(16px)" }}
-          transition={{ duration: 0.95, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden select-none bg-[#05050B] cosmic-grid"
-          style={{
-            background:
-              "radial-gradient(circle at 50% 42%, #131836 0%, #0B0F1A 48%, #05050B 100%)",
+    <div className="fixed inset-0 z-0 overflow-hidden select-none bg-[#000000]">
+      {/* Deep Obsidian Radial Atmosphere */}
+      <div
+        className="absolute inset-0 pointer-events-none transition-opacity duration-1000"
+        style={{
+          opacity: showAmbientAtmosphere ? 1 : 0,
+          background:
+            "radial-gradient(circle at 50% 56%, rgba(28, 42, 78, 0.28) 0%, rgba(7, 10, 19, 0.85) 48%, #000000 100%)",
+        }}
+      />
+
+      {/* Atmospheric Rim Glow Behind Earth Top Pole */}
+      <div
+        className="absolute top-[38%] left-1/2 -translate-x-1/2 w-[340px] h-[190px] rounded-full bg-sky-400/20 blur-[85px] pointer-events-none transition-opacity duration-1000"
+        style={{
+          opacity: showAmbientAtmosphere
+            ? Math.max(0, 0.6 - scrollProgress * 0.4)
+            : 0,
+        }}
+      />
+
+      {/* Flowing Liquid Silver Water-Ribbon Waves */}
+      <svg
+        className="absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-1000"
+        style={{ opacity: showAmbientAtmosphere ? 0.6 : 0 }}
+        viewBox="0 0 1440 900"
+        fill="none"
+        preserveAspectRatio="none"
+      >
+        <defs>
+          <linearGradient id="silverRibbon1" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="rgba(255,255,255,0.42)" />
+            <stop offset="50%" stopColor="rgba(148,163,184,0.16)" />
+            <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+          </linearGradient>
+          <linearGradient id="silverRibbon2" x1="100%" y1="100%" x2="0%" y2="0%">
+            <stop offset="0%" stopColor="rgba(226,232,240,0.45)" />
+            <stop offset="55%" stopColor="rgba(148,163,184,0.14)" />
+            <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M-80 340 C 120 290, 240 120, 310 -60"
+          stroke="url(#silverRibbon1)"
+          strokeWidth="1.6"
+        />
+        <path
+          d="M-100 390 C 150 320, 270 150, 360 -60"
+          stroke="url(#silverRibbon1)"
+          strokeWidth="0.8"
+        />
+        <path
+          d="M-60 280 C 90 240, 190 90, 260 -60"
+          stroke="url(#silverRibbon1)"
+          strokeWidth="0.6"
+        />
+        <path
+          d="M880 960 C 1060 830, 1210 640, 1520 520"
+          stroke="url(#silverRibbon2)"
+          strokeWidth="1.8"
+        />
+        <path
+          d="M940 960 C 1120 820, 1260 680, 1520 580"
+          stroke="url(#silverRibbon2)"
+          strokeWidth="0.9"
+        />
+        <path
+          d="M820 960 C 1010 850, 1180 600, 1520 460"
+          stroke="url(#silverRibbon2)"
+          strokeWidth="0.7"
+        />
+      </svg>
+
+      {/* PERSISTENT INTERACTIVE 3D CANVAS */}
+      <div className="fixed inset-0 z-10 w-screen h-screen pointer-events-auto">
+        <Canvas
+          camera={{ position: [0, 0, 2.8], fov: 45 }}
+          gl={{
+            alpha: true,
+            antialias: true,
+            powerPreference: "high-performance",
           }}
+          style={{ background: "transparent" }}
         >
-          {/* Ambient Cosmic Depth */}
-          <div className="absolute inset-0 pointer-events-none">
-            <div className="absolute top-1/4 left-1/3 w-[500px] h-[500px] rounded-full bg-srustiq-violet/15 blur-[150px]" />
-            <div className="absolute bottom-1/4 right-1/3 w-[450px] h-[450px] rounded-full bg-aurora-blue/12 blur-[150px]" />
-          </div>
+          <ambientLight intensity={2.2} />
+          <directionalLight
+            position={[5, 4, 5]}
+            intensity={4.0}
+            color="#f8fafc"
+          />
+          <directionalLight
+            position={[0, 5, -4]}
+            intensity={2.4}
+            color="#38bdf8"
+          />
+          <Suspense fallback={null}>
+            {showTypography && <CosmicStarfield />}
+            <InfinityParticleBlast phase={phase} />
+            <EarthModel
+              phase={phase}
+              qElementRef={qLetterRef}
+              scrollProgress={scrollProgress}
+            />
+          </Suspense>
+        </Canvas>
+      </div>
 
-          {/* Skip Intro Button */}
-          <button
-            onClick={() => {
-              setPhase("ready-to-scroll");
-              triggerScrollExit();
-            }}
-            className="absolute top-8 right-8 z-50 px-4 py-2 rounded-full text-xs font-medium text-secondary hover:text-primary bg-white/5 hover:bg-white/10 border border-white/10 backdrop-blur-md transition-all cursor-pointer"
-          >
-            Skip Intro &rarr;
-          </button>
+      {/* Subtle Scroll Dimming Veil over 3D Earth */}
+      <div
+        className="fixed inset-0 z-20 bg-black pointer-events-none transition-opacity duration-300"
+        style={{ opacity: dimOpacity }}
+      />
 
-          {/* FULLSCREEN 3D CANVAS */}
-          <div className="fixed inset-0 z-30 w-screen h-screen pointer-events-none">
-            <Canvas
-              camera={{ position: [0, 0, 2.8], fov: 45 }}
-              gl={{ alpha: true, antialias: true, powerPreference: "high-performance" }}
-              style={{ background: "transparent" }}
-            >
-              <ambientLight intensity={2.4} />
-              <directionalLight position={[6, 4, 5]} intensity={4.2} color="#ffffff" />
-              <directionalLight position={[-5, -2, -4]} intensity={1.5} color="#8B7CFF" />
-              <Suspense fallback={null}>
-                <CosmicStarfield />
-                <EarthModel phase={phase} qElementRef={qLetterRef} />
-              </Suspense>
-            </Canvas>
-          </div>
-
-          {/* SrustIQ Typography & Caption (Non-overlapping layout with gap) */}
+      {/* SrustIQ Center Title & Subtitle — Disappears as soon as user scrolls down */}
+      <AnimatePresence>
+        {showTypography && !hasScrolled && (
           <motion.div
-            initial={{ y: 0, scale: 0.68 }}
+            initial={{ y: 0, scale: 0.75, opacity: 0 }}
             animate={
               isEarthExpanded
-                ? { y: "27vh", scale: 1.15 }
-                : { y: 0, scale: 0.68 }
+                ? { y: "-30vh", scale: 1, opacity: 1 }
+                : { y: "0vh", scale: 0.8, opacity: 1 }
             }
+            exit={{
+              opacity: 0,
+              y: "-38vh",
+              scale: 0.94,
+              filter: "blur(12px)",
+              transition: { duration: 0.55, ease: "easeInOut" },
+            }}
             transition={{
-              duration: 1.5,
+              duration: 1.4,
               ease: [0.16, 1, 0.3, 1],
             }}
-            className="relative z-40 flex flex-col items-center justify-center pointer-events-auto"
+            className="fixed inset-0 z-30 flex flex-col items-center justify-center pointer-events-none"
           >
-            {/* Glowing Horizon Laser Line */}
-            <motion.div
-              initial={{ scaleX: 0, opacity: 0 }}
-              animate={
-                isEarthExpanded
-                  ? { scaleX: 1.35, opacity: 0.85 }
-                  : { scaleX: 0.6, opacity: 0.4 }
-              }
-              transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
-              className="absolute -bottom-4 w-64 sm:w-96 h-[2px] bg-gradient-to-r from-transparent via-aurora-blue to-transparent blur-[1px] pointer-events-none"
-            />
+            <div className="flex flex-col items-center">
+              <motion.h1
+                initial="hidden"
+                animate="visible"
+                variants={{
+                  hidden: { opacity: 0 },
+                  visible: {
+                    opacity: 1,
+                    transition: { staggerChildren: 0.065, delayChildren: 0.05 },
+                  },
+                }}
+                className="font-display font-bold text-5xl sm:text-6xl md:text-7xl tracking-tight flex items-baseline justify-center select-none"
+              >
+                {prefixLetters.map((char, index) => (
+                  <motion.span
+                    key={index}
+                    variants={{
+                      hidden: {
+                        opacity: 0,
+                        y: 35,
+                        rotateY: 80,
+                        scale: 0.6,
+                        filter: "blur(14px)",
+                      },
+                      visible: {
+                        opacity: 1,
+                        y: 0,
+                        rotateY: 0,
+                        scale: 1,
+                        filter: "blur(0px)",
+                      },
+                    }}
+                    transition={{ type: "spring", stiffness: 320, damping: 16 }}
+                    className="inline-block bg-gradient-to-b from-white via-slate-200 to-slate-400 bg-clip-text text-transparent drop-shadow-[0_4px_24px_rgba(255,255,255,0.18)] px-[1px]"
+                  >
+                    {char}
+                  </motion.span>
+                ))}
 
-            <motion.h1
-              initial="hidden"
-              animate="visible"
-              variants={{
-                hidden: { opacity: 0 },
-                visible: {
-                  opacity: 1,
-                  transition: { staggerChildren: 0.07, delayChildren: 0.08 },
-                },
-              }}
-              style={{ perspective: "1200px" }}
-              className="font-display font-bold text-5xl sm:text-7xl md:text-8xl flex items-baseline justify-center cursor-default"
-            >
-              {prefixLetters.map((char, index) => (
                 <motion.span
-                  key={index}
+                  ref={qLetterRef}
                   variants={{
                     hidden: {
                       opacity: 0,
-                      y: 45,
-                      rotateY: 90,
-                      scale: 0.5,
-                      filter: "blur(16px)",
+                      scale: 0.3,
+                      rotate: -90,
+                      filter: "blur(18px)",
                     },
                     visible: {
                       opacity: 1,
-                      y: 0,
-                      rotateY: 0,
                       scale: 1,
+                      rotate: 0,
                       filter: "blur(0px)",
                     },
                   }}
-                  whileHover={{
-                    y: -16,
-                    scale: 1.18,
-                    color: "#5AC8FA",
-                    textShadow: "0 0 25px rgba(90,200,250,0.8)",
-                  }}
-                  transition={{ type: "spring", stiffness: 350, damping: 14 }}
-                  className="inline-block text-gradient-srustiq px-0.5"
+                  transition={{ type: "spring", stiffness: 320, damping: 16 }}
+                  className="inline-block relative bg-gradient-to-b from-white via-slate-200 to-slate-400 bg-clip-text text-transparent drop-shadow-[0_4px_24px_rgba(255,255,255,0.18)] px-[1px]"
                 >
-                  {char}
+                  Q
+                  <AnimatePresence>
+                    {phase === "spawn-in-q" && (
+                      <motion.span
+                        initial={{ scale: 0.2, opacity: 1 }}
+                        animate={{ scale: 2.6, opacity: 0 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.8, ease: "easeOut" }}
+                        className="absolute inset-0 m-auto w-10 h-10 rounded-full border-2 border-slate-200 pointer-events-none"
+                      />
+                    )}
+                  </AnimatePresence>
                 </motion.span>
-              ))}
+              </motion.h1>
 
-              {/* Portal Letter "Q" */}
-              <motion.span
-                ref={qLetterRef}
-                variants={{
-                  hidden: {
-                    opacity: 0,
-                    scale: 0.3,
-                    rotate: -90,
-                    filter: "blur(20px)",
-                  },
-                  visible: {
-                    opacity: 1,
-                    scale: 1,
-                    rotate: 0,
-                    filter: "blur(0px)",
-                  },
-                }}
-                whileHover={{
-                  y: -16,
-                  scale: 1.18,
-                  color: "#5AC8FA",
-                  textShadow: "0 0 30px rgba(90,200,250,0.9)",
-                }}
-                transition={{ type: "spring", stiffness: 350, damping: 14 }}
-                className="inline-block relative text-gradient-srustiq px-0.5 cursor-pointer"
+              <motion.p
+                initial={{ opacity: 0, y: 10 }}
+                animate={
+                  isEarthExpanded
+                    ? { opacity: 0.85, y: 0 }
+                    : { opacity: 0, y: 6 }
+                }
+                transition={{ duration: 1.0, ease: "easeOut" }}
+                className="text-slate-300/90 text-[10px] sm:text-xs font-mono uppercase tracking-[0.34em] mt-2.5 text-center px-4"
               >
-                Q
-                <AnimatePresence>
-                  {phase === "spawn-in-q" && (
-                    <motion.span
-                      initial={{ scale: 0.2, opacity: 1 }}
-                      animate={{ scale: 2.6, opacity: 0 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.8, ease: "easeOut" }}
-                      className="absolute inset-0 m-auto w-10 h-10 rounded-full border-2 border-aurora-blue pointer-events-none"
-                    />
-                  )}
-                </AnimatePresence>
-              </motion.span>
-            </motion.h1>
-
-            {/* Subtitle with proper non-overlapping vertical margin */}
-            <motion.p
-              initial={{ opacity: 0, y: 14, letterSpacing: "0.08em" }}
-              animate={
-                isEarthExpanded
-                  ? { opacity: 1, y: 0, letterSpacing: "0.34em", scale: 1.05 }
-                  : { opacity: 0.85, y: 0, letterSpacing: "0.14em", scale: 0.95 }
-              }
-              transition={{ duration: 1.2, ease: "easeOut" }}
-              className="text-secondary text-[11px] sm:text-xs uppercase mt-5 font-medium pointer-events-none"
-            >
-              One Universe. Infinite Intelligence.
-            </motion.p>
+                INTELLIGENT CREATION. THE CREATION OF INTELLIGENCE.
+              </motion.p>
+            </div>
           </motion.div>
+        )}
+      </AnimatePresence>
 
-          {/* "Scroll Down" Interactive Note at Bottom (Separated cleanly from caption) */}
-          <AnimatePresence>
-            {phase === "ready-to-scroll" && (
-              <motion.button
-                onClick={triggerScrollExit}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 10 }}
-                transition={{ duration: 0.7, ease: "easeOut" }}
-                className="absolute bottom-6 sm:bottom-8 z-50 flex flex-col items-center gap-2 cursor-pointer group pointer-events-auto"
-              >
-                <span className="text-[11px] sm:text-xs font-mono uppercase tracking-[0.3em] text-secondary group-hover:text-primary transition-colors">
-                  Scroll down
-                </span>
-
-                <div className="w-5 h-8 rounded-full border border-white/25 group-hover:border-aurora-blue/70 flex items-start justify-center p-1 transition-colors">
-                  <motion.div
-                    animate={{ y: [0, 10, 0], opacity: [1, 0.3, 1] }}
-                    transition={{
-                      duration: 1.5,
-                      repeat: Infinity,
-                      ease: "easeInOut",
-                    }}
-                    className="w-1 h-2 rounded-full bg-aurora-blue"
-                  />
-                </div>
-              </motion.button>
-            )}
-          </AnimatePresence>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      {/* "Scroll down to explore" — Perfectly centered beneath the Earth and subtitle */}
+      <AnimatePresence>
+        {phase === "ready-to-scroll" && !hasScrolled && (
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            transition={{ duration: 0.7, ease: "easeOut" }}
+            className="absolute inset-x-0 bottom-4 sm:bottom-6 z-40 flex justify-center pointer-events-none"
+          >
+            <button
+              onClick={onScrollPromptClick}
+              className="flex flex-col items-center gap-2 pointer-events-auto group cursor-pointer"
+            >
+              <span className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.32em] text-slate-300/90 group-hover:text-white transition-colors">
+                Scroll down to explore
+              </span>
+              <div className="w-5 h-8 rounded-full border border-white/25 group-hover:border-white/60 bg-white/[0.03] backdrop-blur-md flex items-start justify-center p-1 transition-colors">
+                <motion.div
+                  animate={{ y: [0, 10, 0], opacity: [1, 0.25, 1] }}
+                  transition={{
+                    duration: 1.6,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                  }}
+                  className="w-1 h-2 rounded-full bg-slate-200"
+                />
+              </div>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
