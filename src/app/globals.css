@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --void: #05060A;
+    --deep-space: #0B0F1A;
+    --midnight: #111A2E;
+    --charcoal: #1A2233;
+    --srustiq-violet: #8B7CFF;
+    --aurora-blue: #5AC8FA;
+    --human-gold: #F5C86B;
+    --primary: #F4F6FB;
+    --secondary: #A8B1C7;
+  }
+
+  body {
+    background-color: var(--void);
+    color: var(--primary);
+    font-family: var(--font-inter), sans-serif;
+    overflow-x: hidden;
+  }
+}
+
+@layer utilities {
+  .text-gradient-srustiq {
+    background: linear-gradient(135deg, #F4F6FB 0%, #8B7CFF 50%, #5AC8FA 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .cosmic-grid {
+    background-image: linear-gradient(to right, rgba(139, 124, 255, 0.05) 1px, transparent 1px),
+                      linear-gradient(to bottom, rgba(139, 124, 255, 0.05) 1px, transparent 1px);
+    background-size: 4rem 4rem;
+  }
+}
+
+/* Accessible focus visible */
+focus-visible {
+  outline: 2px solid var(--srustiq-violet);
+  outline-offset: 2px;
+}
+
+/* Selection styles */
+::selection {
+  background-color: var(--srustiq-violet);
+  color: var(--void);
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
