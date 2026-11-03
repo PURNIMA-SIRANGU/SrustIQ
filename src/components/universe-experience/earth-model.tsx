@@ -13,14 +13,118 @@ export type IntroPhase =
   | "emerge-from-q"
   | "ready-to-scroll";
 
+export interface ActiveWorldTheme {
+  primary: string;
+  secondary: string;
+  index: number;
+  earthSide: "left" | "right" | "center";
+}
+
 interface EarthModelProps {
   phase: IntroPhase;
   qElementRef: React.RefObject<HTMLSpanElement | null>;
   scrollProgress?: number;
+  onActiveWorldChange?: (theme: ActiveWorldTheme | null) => void;
 }
 
 const INDIA_LON_OFFSET = -1.45;
 const INDIA_LAT_TILT = 0.32;
+
+export const FINALE_START = 0.14;
+export const FINALE_FULL = 0.19;
+export const STORYLANE_START = 0.32;
+export const STORYLANE_END = 0.96;
+
+export const ASTEROID_PALETTE = [
+  { name: "pArI", color: "#00f2fe", secondary: "#2563eb", emissive: "#0284c7" },
+  { name: "NAYANK", color: "#ef4444", secondary: "#1e3a8a", emissive: "#991b1b" },
+  { name: "SAKHII", color: "#fb7185", secondary: "#f97316", emissive: "#be123c" },
+  { name: "Srustiki Moolam", color: "#10b981", secondary: "#eab308", emissive: "#047857" },
+  { name: "pArI Shuddhi", color: "#f8fafc", secondary: "#38bdf8", emissive: "#0284c7" },
+  { name: "Sanchari", color: "#f97316", secondary: "#14b8a6", emissive: "#c2410c" },
+  { name: "pArI CRM & POS", color: "#8b5cf6", secondary: "#3b82f6", emissive: "#5b21b6" },
+  { name: "Real Estate Intelligence", color: "#22c55e", secondary: "#ca8a04", emissive: "#15803d" },
+  { name: "VisionAI", color: "#39ff14", secondary: "#334155", emissive: "#16a34a" },
+];
+
+// Realistic Crystalline Mineral Asteroid Geometry (Matching Reference Image)
+function createRealisticMineralAsteroidGeometry(
+  seed: number,
+  primaryHex: string,
+  secondaryHex: string
+): THREE.BufferGeometry {
+  const geo = new THREE.DodecahedronGeometry(0.125, 2);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+
+  const colors = new Float32Array(pos.count * 3);
+  const baseColor = new THREE.Color(primaryHex);
+  const secondaryColor = new THREE.Color(secondaryHex);
+  const deepCreviceColor = secondaryColor.clone().multiplyScalar(0.2);
+  const brightCrystalColor = baseColor.clone().lerp(new THREE.Color("#ffffff"), 0.65);
+  const vertexColor = new THREE.Color();
+
+  const craters = [];
+  for (let c = 0; c < 5; c++) {
+    const phi = (((seed * 17 + c * 31) % 100) / 100) * Math.PI * 2;
+    const costheta = (((seed * 29 + c * 47) % 100) / 100) * 2 - 1;
+    const theta = Math.acos(costheta);
+    craters.push({
+      dir: new THREE.Vector3(
+        Math.sin(theta) * Math.cos(phi),
+        Math.sin(theta) * Math.sin(phi),
+        Math.cos(theta)
+      ).normalize(),
+      radius: 0.32 + ((c * 13) % 10) * 0.02,
+      depth: 0.35 + ((c * 11) % 10) * 0.02,
+    });
+  }
+
+  const sX = 1.15 + (seed % 3) * 0.05;
+  const sY = 0.82 + (seed % 2) * 0.06;
+  const sZ = 0.95 + ((seed + 1) % 3) * 0.05;
+
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const dir = v.clone().normalize();
+
+    const facetNoise =
+      Math.sin(dir.x * 5.2 + seed) * Math.cos(dir.y * 4.8 - seed) * 0.14 +
+      Math.sin(dir.z * 8.0 + seed * 2.0) * 0.06;
+
+    let craterIndent = 0;
+    for (const crater of craters) {
+      const dist = dir.distanceTo(crater.dir);
+      if (dist < crater.radius) {
+        const norm = dist / crater.radius;
+        craterIndent += Math.pow(1 - norm * norm, 1.6) * crater.depth;
+      }
+    }
+
+    const disp = 1.0 + facetNoise - craterIndent;
+    v.multiplyScalar(disp);
+    v.x *= sX;
+    v.y *= sY;
+    v.z *= sZ;
+    pos.setXYZ(i, v.x, v.y, v.z);
+
+    if (craterIndent > 0.04) {
+      vertexColor.copy(baseColor).lerp(deepCreviceColor, Math.min(1, craterIndent * 2.8));
+    } else if (facetNoise > 0.05) {
+      vertexColor.copy(baseColor).lerp(brightCrystalColor, 0.7);
+    } else {
+      vertexColor.copy(secondaryColor).lerp(baseColor, (dir.y + 1) * 0.5);
+    }
+
+    colors[i * 3] = vertexColor.r;
+    colors[i * 3 + 1] = vertexColor.g;
+    colors[i * 3 + 2] = vertexColor.b;
+  }
+
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
 
 export function InfinityParticleBlast({ phase }: { phase: IntroPhase }) {
   const pointsRef = useRef<THREE.Points>(null);
@@ -39,19 +143,16 @@ export function InfinityParticleBlast({ phase }: { phase: IntroPhase }) {
     const cols = new Float32Array(count * 3);
 
     for (let i = 0; i < count; i++) {
-      // Ordered angle t from -PI/2 so drawing starts right at the center crossover!
       const progress = i / count;
       const t = -Math.PI * 0.5 + progress * Math.PI * 2;
       phases[i] = Math.random() * Math.PI * 2;
 
-      // 1. Crisp Single-Line Infinity Curve (Lemniscate of Bernoulli)
       const scale = 1.35;
       const denom = 1 + Math.sin(t) * Math.sin(t);
       const ix = (scale * Math.cos(t)) / denom;
       const iy = (scale * Math.sin(t) * Math.cos(t)) / denom;
       const iz = Math.sin(t * 2) * 0.03;
 
-      // Tight single-line target so the stroke looks like a continuous drawn line
       const px = ix + (Math.random() - 0.5) * 0.012;
       const py = iy + (Math.random() - 0.5) * 0.012;
       const pz = iz + (Math.random() - 0.5) * 0.012;
@@ -60,12 +161,10 @@ export function InfinityParticleBlast({ phase }: { phase: IntroPhase }) {
       infTargets[i * 3 + 1] = py;
       infTargets[i * 3 + 2] = pz;
 
-      // Place initial positions directly along the curve so setDrawRange traces it cleanly
       initPos[i * 3] = px;
       initPos[i * 3 + 1] = py;
       initPos[i * 3 + 2] = pz;
 
-      // 2. Explosive 360-degree outward blast velocities
       const baseAngle = Math.atan2(iy, ix);
       const blastAngle = baseAngle + (Math.random() - 0.5) * 1.35;
       const speed = 1.8 + Math.pow(Math.random(), 0.7) * 5.8;
@@ -74,7 +173,6 @@ export function InfinityParticleBlast({ phase }: { phase: IntroPhase }) {
       blastVels[i * 3 + 1] = Math.sin(blastAngle) * speed * 0.95;
       blastVels[i * 3 + 2] = (Math.random() - 0.45) * speed * 1.4;
 
-      // Liquid Silver, Platinum White & Soft Ice Palette
       const shade = 0.84 + Math.random() * 0.16;
       cols[i * 3] = shade;
       cols[i * 3 + 1] = shade + 0.02;
@@ -84,7 +182,6 @@ export function InfinityParticleBlast({ phase }: { phase: IntroPhase }) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(initPos, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
-    // Start with 0 points drawn so it traces from 0 -> count
     geo.setDrawRange(0, 0);
 
     return {
@@ -107,11 +204,9 @@ export function InfinityParticleBlast({ phase }: { phase: IntroPhase }) {
     const time = state.clock.elapsedTime;
 
     if (phase === "infinity-form") {
-      // STAGE 1: Progressively draw the infinity symbol from 0% to 100% over 2.0 seconds
       blastElapsedRef.current = 0;
       drawElapsedRef.current += delta;
 
-      // Smooth ease-in-out stroke drawing progress
       const rawProgress = Math.min(1, drawElapsedRef.current / 2.0);
       const easedDraw =
         rawProgress < 0.5
@@ -121,7 +216,6 @@ export function InfinityParticleBlast({ phase }: { phase: IntroPhase }) {
       const visibleCount = Math.floor(easedDraw * count);
       geo.setDrawRange(0, visibleCount);
 
-      // Subtle living silk ripple along the drawn portion of the infinity line
       for (let i = 0; i < visibleCount; i++) {
         const i3 = i * 3;
         const tx = infinityTargets[i3];
@@ -140,7 +234,6 @@ export function InfinityParticleBlast({ phase }: { phase: IntroPhase }) {
       mat.size = 0.022;
       posAttr.needsUpdate = true;
     } else {
-      // STAGE 2: Ensure full count is visible and blast outward with floaty air-drag deceleration
       geo.setDrawRange(0, count);
       blastElapsedRef.current += delta;
       const tBlast = blastElapsedRef.current;
@@ -196,18 +289,31 @@ export function EarthModel({
   phase,
   qElementRef,
   scrollProgress = 0,
+  onActiveWorldChange,
 }: EarthModelProps) {
   const earthGroupRef = useRef<THREE.Group>(null);
+  const planetSpinGroupRef = useRef<THREE.Group>(null);
   const orbitRingRef = useRef<THREE.Group>(null);
+  const stonesGroupRef = useRef<THREE.Group>(null);
+
   const { camera } = useThree();
   const { scene } = useGLTF("/models/earth.glb");
 
   const [hovered, setHovered] = useState(false);
   const spinSpeedRef = useRef(0.28);
+  const orbitAngleRef = useRef(0);
+  const lastReportedKeyRef = useRef<string>("none");
 
   const mouse = useRef({ x: 0, y: 0 });
   const tempVec = useMemo(() => new THREE.Vector3(), []);
   const dirVec = useMemo(() => new THREE.Vector3(), []);
+  const worldStonePos = useMemo(() => new THREE.Vector3(), []);
+
+  const asteroidGeometries = useMemo(() => {
+    return ASTEROID_PALETTE.map((stone, idx) =>
+      createRealisticMineralAsteroidGeometry(idx + 1, stone.color, stone.secondary)
+    );
+  }, []);
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -275,15 +381,51 @@ export function EarthModel({
   }, [scene]);
 
   useFrame((state, delta) => {
-    if (!earthGroupRef.current) return;
+    if (!earthGroupRef.current || !planetSpinGroupRef.current) return;
 
     const qWorld = getQWorldPosition();
+
+    const finaleFactor = THREE.MathUtils.smoothstep(
+      scrollProgress,
+      FINALE_START,
+      FINALE_FULL
+    );
+
+    const storyBlend =
+      THREE.MathUtils.smoothstep(
+        scrollProgress,
+        STORYLANE_START - 0.025,
+        STORYLANE_START + 0.015
+      ) *
+      (1 -
+        THREE.MathUtils.smoothstep(
+          scrollProgress,
+          STORYLANE_END - 0.01,
+          STORYLANE_END + 0.02
+        ));
+
+    const isStorylane = storyBlend > 0.1;
+    const rawStoryFloat =
+      THREE.MathUtils.clamp(
+        (scrollProgress - STORYLANE_START) /
+          (STORYLANE_END - STORYLANE_START),
+        0,
+        0.9999
+      ) * 9;
+    const activeStoryIdx = Math.floor(rawStoryFloat);
+    const storyLocalProgress = rawStoryFloat - activeStoryIdx;
 
     let targetCameraZ = 2.8;
     if (phase === "emerge-from-q") {
       targetCameraZ = 2.4;
     } else if (phase === "ready-to-scroll") {
-      targetCameraZ = 3.15 + scrollProgress * 0.4;
+      const earlyProgress = Math.min(1, scrollProgress / FINALE_START);
+      const midScrollZ = 3.15 + earlyProgress * 0.22;
+      targetCameraZ = THREE.MathUtils.lerp(
+        midScrollZ,
+        THREE.MathUtils.lerp(2.86, 2.75, storyBlend),
+        finaleFactor
+      );
     }
 
     camera.position.z = THREE.MathUtils.lerp(
@@ -317,15 +459,30 @@ export function EarthModel({
       );
       earthGroupRef.current.scale.setScalar(nextScale);
     } else {
-      const floatWave = Math.sin(state.clock.elapsedTime * 1.1) * 0.025;
+      const floatWave = Math.sin(state.clock.elapsedTime * 1.1) * 0.022;
       const baseTargetY = phase === "emerge-from-q" ? -0.12 : -0.18;
-      // Gently rises toward center as the top SrustIQ hero title disappears on scroll
-      const targetY = baseTargetY + floatWave + scrollProgress * 0.14;
+      const earlyProgress = Math.min(1, scrollProgress / FINALE_START);
+      const normalScrollY = baseTargetY + floatWave + earlyProgress * 0.1;
+      const finaleY =
+        THREE.MathUtils.lerp(-0.1, -0.02, storyBlend) + floatWave;
+      const targetY = THREE.MathUtils.lerp(
+        normalScrollY,
+        finaleY,
+        finaleFactor
+      );
+
+      // CORRECTED OPPOSITE PLACEMENT:
+      // When text is on the Right (even index: 0, 2, 4...), Earth goes to the LEFT (-0.62).
+      // When text is on the Left (odd index: 1, 3, 5...), Earth goes to the RIGHT (+0.62).
+      const isDesktop =
+        typeof window !== "undefined" && window.innerWidth >= 1024;
+      const sideSign = activeStoryIdx % 2 === 0 ? -1 : 1;
+      const targetX = isDesktop ? sideSign * 0.62 * storyBlend : 0;
 
       earthGroupRef.current.position.x = THREE.MathUtils.lerp(
         earthGroupRef.current.position.x,
-        0,
-        delta * 3.0
+        targetX,
+        delta * 2.6
       );
       earthGroupRef.current.position.y = THREE.MathUtils.lerp(
         earthGroupRef.current.position.y,
@@ -333,7 +490,12 @@ export function EarthModel({
         delta * 3.0
       );
 
-      const targetScale = Math.max(0.76, 0.94 - scrollProgress * 0.14);
+      const midScale = Math.max(0.78, 0.94 - earlyProgress * 0.12);
+      const targetScale = THREE.MathUtils.lerp(
+        midScale,
+        THREE.MathUtils.lerp(1.14, 1.06, storyBlend),
+        finaleFactor
+      );
       const nextScale = THREE.MathUtils.lerp(
         earthGroupRef.current.scale.x,
         targetScale,
@@ -349,69 +511,266 @@ export function EarthModel({
       phase === "spawn-in-q" ||
       phase === "emerge-from-q"
     ) {
-      earthGroupRef.current.rotation.y = THREE.MathUtils.lerp(
-        earthGroupRef.current.rotation.y,
+      planetSpinGroupRef.current.rotation.y = THREE.MathUtils.lerp(
+        planetSpinGroupRef.current.rotation.y,
         INDIA_LON_OFFSET + mouse.current.x * 0.08,
         delta * 4
       );
-      earthGroupRef.current.rotation.x = THREE.MathUtils.lerp(
-        earthGroupRef.current.rotation.x,
+      planetSpinGroupRef.current.rotation.x = THREE.MathUtils.lerp(
+        planetSpinGroupRef.current.rotation.x,
         INDIA_LAT_TILT - mouse.current.y * 0.08,
         delta * 4
       );
     } else {
-      const targetSpin = hovered ? 0.62 : 0.28;
+      const targetSpin = hovered ? 0.62 : 0.25;
       spinSpeedRef.current = THREE.MathUtils.lerp(
         spinSpeedRef.current,
         targetSpin,
         delta * 2.5
       );
-      earthGroupRef.current.rotation.y += delta * spinSpeedRef.current;
-      earthGroupRef.current.rotation.x = THREE.MathUtils.lerp(
-        earthGroupRef.current.rotation.x,
-        0.22 - mouse.current.y * 0.08,
+      planetSpinGroupRef.current.rotation.y += delta * spinSpeedRef.current;
+      planetSpinGroupRef.current.rotation.x = THREE.MathUtils.lerp(
+        planetSpinGroupRef.current.rotation.x,
+        INDIA_LAT_TILT - mouse.current.y * 0.08,
         delta * 2.5
       );
     }
 
+    if (storyBlend > 0.05) {
+      const stepTransition = THREE.MathUtils.smoothstep(
+        storyLocalProgress,
+        0.78,
+        1.0
+      );
+      const effectiveStoneIdx =
+        activeStoryIdx + (activeStoryIdx < 8 ? stepTransition : 0);
+
+      const stoneAngle =
+        (effectiveStoneIdx / ASTEROID_PALETTE.length) * Math.PI * 2;
+      const facingBias = activeStoryIdx % 2 === 0 ? 0.24 : -0.24;
+      const targetRingAngle = -Math.PI * 0.5 - stoneAngle + facingBias;
+
+      const diff = Math.atan2(
+        Math.sin(targetRingAngle - orbitAngleRef.current),
+        Math.cos(targetRingAngle - orbitAngleRef.current)
+      );
+      const freeSpin = delta * (hovered ? 0.44 : 0.28);
+      orbitAngleRef.current +=
+        freeSpin * (1 - storyBlend) +
+        diff * Math.min(1, delta * 4.8) * storyBlend;
+    } else {
+      const ringSpeed = hovered ? 0.44 : 0.28;
+      orbitAngleRef.current += delta * ringSpeed;
+    }
+
     if (orbitRingRef.current) {
-      orbitRingRef.current.rotation.z += delta * (hovered ? 0.32 : 0.14);
+      orbitRingRef.current.rotation.z = orbitAngleRef.current;
+    }
+
+    if (stonesGroupRef.current) {
+      const children = stonesGroupRef.current.children;
+      let frontStoneIndex = -1;
+      let bestFrontScore = -999;
+
+      for (let i = 0; i < children.length; i++) {
+        const stoneHolder = children[i] as THREE.Group;
+        const currentStoneScale = THREE.MathUtils.lerp(
+          stoneHolder.scale.x,
+          finaleFactor,
+          delta * 5.0
+        );
+        stoneHolder.scale.setScalar(currentStoneScale);
+
+        const isLockedActive = isStorylane && i === activeStoryIdx;
+        const tumbleRate = isLockedActive ? 0.16 : 0.42;
+        stoneHolder.rotation.x += delta * tumbleRate;
+        stoneHolder.rotation.y += delta * (tumbleRate * 1.25);
+
+        stoneHolder.getWorldPosition(worldStonePos);
+        if (worldStonePos.z > 0.15) {
+          const frontScore =
+            worldStonePos.z * 1.5 - Math.abs(worldStonePos.x) * 1.1;
+          if (frontScore > bestFrontScore) {
+            bestFrontScore = frontScore;
+            frontStoneIndex = i;
+          }
+        }
+      }
+
+      const highlightedIdx = isStorylane ? activeStoryIdx : frontStoneIndex;
+
+      for (let i = 0; i < children.length; i++) {
+        const stoneMesh = children[i].children[0] as THREE.Mesh;
+        const haloMesh = children[i].children[1] as THREE.Mesh;
+
+        if (stoneMesh && finaleFactor > 0.15) {
+          const isHighlighted = i === highlightedIdx;
+
+          const targetMeshScale = isStorylane
+            ? isHighlighted
+              ? 2.25
+              : 0.58
+            : isHighlighted
+            ? 1.38
+            : 0.94;
+
+          stoneMesh.scale.setScalar(
+            THREE.MathUtils.lerp(
+              stoneMesh.scale.x,
+              targetMeshScale,
+              delta * 5.0
+            )
+          );
+
+          const mat = stoneMesh.material as THREE.MeshPhysicalMaterial;
+          if (mat) {
+            const targetOpacity = isStorylane
+              ? isHighlighted
+                ? 1.0
+                : 0.32
+              : 1.0;
+            const targetEmissive = isStorylane
+              ? isHighlighted
+                ? 1.15
+                : 0.18
+              : isHighlighted
+              ? 0.85
+              : 0.55;
+            mat.opacity = THREE.MathUtils.lerp(
+              mat.opacity,
+              targetOpacity,
+              delta * 5.0
+            );
+            mat.emissiveIntensity = THREE.MathUtils.lerp(
+              mat.emissiveIntensity,
+              targetEmissive,
+              delta * 5.0
+            );
+          }
+
+          if (haloMesh) {
+            const haloMat = haloMesh.material as THREE.MeshBasicMaterial;
+            const targetHaloScale =
+              isStorylane && isHighlighted ? 2.6 : 1.0;
+            const targetHaloOpacity = isStorylane
+              ? isHighlighted
+                ? 0.44
+                : 0.05
+              : 0.24;
+
+            haloMesh.scale.setScalar(
+              THREE.MathUtils.lerp(
+                haloMesh.scale.x,
+                targetHaloScale,
+                delta * 5.0
+              )
+            );
+            if (haloMat) {
+              haloMat.opacity = THREE.MathUtils.lerp(
+                haloMat.opacity,
+                targetHaloOpacity,
+                delta * 5.0
+              );
+            }
+          }
+        }
+      }
+
+      if (finaleFactor > 0.25 && highlightedIdx !== -1) {
+        const stone = ASTEROID_PALETTE[highlightedIdx];
+        const earthSide: "left" | "right" | "center" = isStorylane
+          ? activeStoryIdx % 2 === 0
+            ? "left"
+            : "right"
+          : "center";
+        const key = `${highlightedIdx}-${earthSide}`;
+        if (key !== lastReportedKeyRef.current) {
+          lastReportedKeyRef.current = key;
+          onActiveWorldChange?.({
+            primary: stone.color,
+            secondary: stone.secondary,
+            index: highlightedIdx,
+            earthSide,
+          });
+        }
+      } else if (lastReportedKeyRef.current !== "none") {
+        lastReportedKeyRef.current = "none";
+        onActiveWorldChange?.(null);
+      }
     }
   });
 
   const showOrbits = phase === "emerge-from-q" || phase === "ready-to-scroll";
+  const ORBIT_RADIUS = 1.22;
 
   return (
-    <group
-      ref={earthGroupRef}
-      rotation={[INDIA_LAT_TILT, INDIA_LON_OFFSET, 0]}
-      scale={[0.0001, 0.0001, 0.0001]}
-      onPointerOver={(e) => {
-        e.stopPropagation();
-        setHovered(true);
-      }}
-      onPointerOut={() => setHovered(false)}
-    >
-      <primitive object={normalizedScene} />
+    <group ref={earthGroupRef} scale={[0.0001, 0.0001, 0.0001]}>
+      {/* PLAIN EARTH GLOBE WITH NO CIRCULAR AURA/HALO */}
+      <group
+        ref={planetSpinGroupRef}
+        rotation={[INDIA_LAT_TILT, INDIA_LON_OFFSET, 0]}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setHovered(true);
+        }}
+        onPointerOut={() => setHovered(false)}
+      >
+        <primitive object={normalizedScene} />
+      </group>
 
+      {/* Orbital Ring + Realistic Mineral Asteroids */}
       {showOrbits && (
-        <group ref={orbitRingRef} rotation={[1.38, -0.22, 0.15]}>
-          <mesh>
-            <torusGeometry args={[1.25, 0.0024, 16, 180]} />
-            <meshBasicMaterial color="#e2e8f0" transparent opacity={0.34} />
-          </mesh>
-          <mesh rotation={[0.14, 0.25, 0]}>
-            <torusGeometry args={[1.08, 0.0015, 16, 180]} />
-            <meshBasicMaterial color="#94a3b8" transparent opacity={0.22} />
-          </mesh>
-          <mesh position={[1.25, 0, 0]}>
-            <sphereGeometry args={[0.018, 16, 16]} />
-            <meshBasicMaterial color="#ffffff" />
-          </mesh>
-          <mesh position={[-0.85, 0.88, 0.06]}>
-            <sphereGeometry args={[0.013, 16, 16]} />
-            <meshBasicMaterial color="#cbd5e1" />
-          </mesh>
+        <group rotation={[1.32, -0.18, 0.08]}>
+          <group ref={orbitRingRef}>
+            <mesh>
+              <torusGeometry args={[ORBIT_RADIUS, 0.0038, 16, 200]} />
+              <meshBasicMaterial color="#ffffff" transparent opacity={0.75} />
+            </mesh>
+
+            <mesh rotation={[0.1, 0.18, 0]}>
+              <torusGeometry args={[1.08, 0.0016, 16, 180]} />
+              <meshBasicMaterial color="#94a3b8" transparent opacity={0.24} />
+            </mesh>
+
+            <group ref={stonesGroupRef}>
+              {ASTEROID_PALETTE.map((stone, idx) => {
+                const angle = (idx / ASTEROID_PALETTE.length) * Math.PI * 2;
+                const x = Math.cos(angle) * ORBIT_RADIUS;
+                const y = Math.sin(angle) * ORBIT_RADIUS;
+                return (
+                  <group
+                    key={stone.name}
+                    position={[x, y, 0]}
+                    scale={[0.0001, 0.0001, 0.0001]}
+                  >
+                    <mesh geometry={asteroidGeometries[idx]}>
+                      <meshPhysicalMaterial
+                        vertexColors
+                        transparent
+                        opacity={1}
+                        emissive={stone.emissive}
+                        emissiveIntensity={0.75}
+                        roughness={0.35}
+                        metalness={0.45}
+                        clearcoat={0.9}
+                        clearcoatRoughness={0.15}
+                      />
+                    </mesh>
+                    <mesh>
+                      <sphereGeometry args={[0.155, 16, 16]} />
+                      <meshBasicMaterial
+                        color={stone.color}
+                        transparent
+                        opacity={0.28}
+                        blending={THREE.AdditiveBlending}
+                        depthWrite={false}
+                      />
+                    </mesh>
+                  </group>
+                );
+              })}
+            </group>
+          </group>
         </group>
       )}
     </group>

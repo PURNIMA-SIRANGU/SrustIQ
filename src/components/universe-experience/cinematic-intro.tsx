@@ -7,6 +7,8 @@ import {
   EarthModel,
   InfinityParticleBlast,
   IntroPhase,
+  ActiveWorldTheme,
+  FINALE_START,
 } from "./earth-model";
 import { CosmicStarfield } from "./cosmic-starfield";
 
@@ -24,6 +26,7 @@ export function CinematicIntro({
   onScrollPromptClick,
 }: CinematicIntroProps) {
   const [phase, setPhase] = useState<IntroPhase>("infinity-form");
+  const [activeWorld, setActiveWorld] = useState<ActiveWorldTheme | null>(null);
   const qLetterRef = useRef<HTMLSpanElement | null>(null);
 
   const hasRunRef = useRef(false);
@@ -34,28 +37,22 @@ export function CinematicIntro({
     if (hasRunRef.current) return;
     hasRunRef.current = true;
 
-    // 0.0s -> 2.4s: Infinity symbol draws itself stroke-by-stroke on pitch-black screen
-    // 2.4s: Drawn Infinity symbol blasts outward into floating particles
     const tFlow = setTimeout(() => {
       setPhase("infinity-flow");
     }, 2400);
 
-    // 3.6s: SrustIQ metallic letters appear
     const tText = setTimeout(() => {
       setPhase("text-intro");
     }, 3600);
 
-    // 4.8s: Earth ignites inside Q
     const tSpawnQ = setTimeout(() => {
       setPhase("spawn-in-q");
     }, 4800);
 
-    // 5.7s: Earth emerges from Q and settles below SrustIQ
     const tEmerge = setTimeout(() => {
       setPhase("emerge-from-q");
     }, 5700);
 
-    // 7.1s: Animation done -> Show "Scroll down to explore"
     const tReady = setTimeout(() => {
       setPhase("ready-to-scroll");
       onCompleteRef.current?.();
@@ -82,12 +79,22 @@ export function CinematicIntro({
   const showAmbientAtmosphere =
     phase === "emerge-from-q" || phase === "ready-to-scroll";
 
-  // Subtle dimming only after scrolling deeper into the cards section
-  const dimOpacity = Math.max(0, Math.min((scrollProgress - 0.18) * 0.65, 0.55));
+  const isFinaleOrStorylane = scrollProgress > FINALE_START;
+  const dimOpacity = isFinaleOrStorylane
+    ? Math.max(0, 0.42 - (scrollProgress - FINALE_START) * 5.0)
+    : Math.max(0, Math.min((scrollProgress - 0.03) * 3.5, 0.42));
+
+  // Solid theme atmosphere filling the background when a service world is active
+  const earthFocalX =
+    activeWorld?.earthSide === "left"
+      ? "28%"
+      : activeWorld?.earthSide === "right"
+      ? "72%"
+      : "50%";
 
   return (
     <div className="fixed inset-0 z-0 overflow-hidden select-none bg-[#000000]">
-      {/* Deep Obsidian Radial Atmosphere */}
+      {/* Base Obsidian Radial Atmosphere */}
       <div
         className="absolute inset-0 pointer-events-none transition-opacity duration-1000"
         style={{
@@ -97,13 +104,24 @@ export function CinematicIntro({
         }}
       />
 
+      {/* Solid Theme Atmosphere Filling the Background */}
+      <div
+        className="absolute inset-0 pointer-events-none transition-all duration-700 ease-out"
+        style={{
+          opacity: activeWorld ? 0.98 : 0,
+          background: activeWorld
+            ? `radial-gradient(circle at ${earthFocalX} 52%, ${activeWorld.primary}65 0%, ${activeWorld.secondary}45 42%, #020308 85%)`
+            : "none",
+        }}
+      />
+
       {/* Atmospheric Rim Glow Behind Earth Top Pole */}
       <div
-        className="absolute top-[38%] left-1/2 -translate-x-1/2 w-[340px] h-[190px] rounded-full bg-sky-400/20 blur-[85px] pointer-events-none transition-opacity duration-1000"
+        className="absolute top-[36%] -translate-x-1/2 w-[360px] h-[200px] rounded-full blur-[85px] pointer-events-none transition-all duration-700"
         style={{
-          opacity: showAmbientAtmosphere
-            ? Math.max(0, 0.6 - scrollProgress * 0.4)
-            : 0,
+          left: earthFocalX,
+          backgroundColor: activeWorld?.primary ?? "rgba(56, 189, 248, 0.25)",
+          opacity: showAmbientAtmosphere ? 0.52 : 0,
         }}
       />
 
@@ -170,16 +188,21 @@ export function CinematicIntro({
           }}
           style={{ background: "transparent" }}
         >
-          <ambientLight intensity={2.2} />
+          <ambientLight intensity={2.4} />
           <directionalLight
             position={[5, 4, 5]}
-            intensity={4.0}
+            intensity={4.4}
             color="#f8fafc"
           />
           <directionalLight
+            position={[-4, -2, 3]}
+            intensity={2.1}
+            color={activeWorld?.primary ?? "#cbd5e1"}
+          />
+          <directionalLight
             position={[0, 5, -4]}
-            intensity={2.4}
-            color="#38bdf8"
+            intensity={3.0}
+            color={activeWorld?.secondary ?? "#38bdf8"}
           />
           <Suspense fallback={null}>
             {showTypography && <CosmicStarfield />}
@@ -188,12 +211,13 @@ export function CinematicIntro({
               phase={phase}
               qElementRef={qLetterRef}
               scrollProgress={scrollProgress}
+              onActiveWorldChange={setActiveWorld}
             />
           </Suspense>
         </Canvas>
       </div>
 
-      {/* Subtle Scroll Dimming Veil over 3D Earth */}
+      {/* Subtle Scroll Dimming Veil */}
       <div
         className="fixed inset-0 z-20 bg-black pointer-events-none transition-opacity duration-300"
         style={{ opacity: dimOpacity }}
@@ -312,7 +336,7 @@ export function CinematicIntro({
         )}
       </AnimatePresence>
 
-      {/* "Scroll down to explore" — Perfectly centered beneath the Earth and subtitle */}
+      {/* "Scroll down to explore" */}
       <AnimatePresence>
         {phase === "ready-to-scroll" && !hasScrolled && (
           <motion.div
