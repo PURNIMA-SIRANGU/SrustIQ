@@ -1,203 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { CinematicIntro } from "@/components/universe-experience/cinematic-intro";
-
-interface SrustiqServiceWorld {
-  id: string;
-  name: string;
-  category: string;
-  description: string;
-  whoItServes: string;
-  status:
-    | "LIVE"
-    | "LIVE / GROWING"
-    | "IN DEVELOPMENT"
-    | "EARLY STAGE"
-    | "EARLY STAGE / CONCEPT"
-    | "CONCEPT"
-    | "PLANNING / CONCEPT";
-  colorThemeLabel: string;
-  primaryColor: string;
-  secondaryColor: string;
-  buttonText: string;
-  href: string;
-  isExternal?: boolean;
-  textSide: "right" | "left"; // Service 1: Right, Service 2: Left, alternating
-}
-
-const SRUSTIQ_SERVICES: SrustiqServiceWorld[] = [
-  {
-    id: "01",
-    name: "pArI",
-    category: "AI Learning",
-    description:
-      "An AI-powered personal learning assistant designed to make studying smarter, more interactive, and more productive.",
-    whoItServes: "Students, learners, and educators.",
-    status: "LIVE",
-    colorThemeLabel: "Electric cyan / blue",
-    primaryColor: "#00f2fe",
-    secondaryColor: "#2563eb",
-    buttonText: "Explore pArI →",
-    href: "https://pari-inuo.onrender.com/",
-    isExternal: true,
-    textSide: "right",
-  },
-  {
-    id: "02",
-    name: "NAYANK",
-    category: "Investigation Intelligence",
-    description:
-      "An AI-supported investigation intelligence platform for evidence management, investigation workflows, and intelligent information processing.",
-    whoItServes: "Investigators, institutions, and professional teams.",
-    status: "LIVE",
-    colorThemeLabel: "Crimson red / deep blue",
-    primaryColor: "#ef4444",
-    secondaryColor: "#1e3a8a",
-    buttonText: "Explore NAYANK →",
-    href: "https://nayank.vercel.app/",
-    isExternal: true,
-    textSide: "left",
-  },
-  {
-    id: "03",
-    name: "SAKHII",
-    category: "Commerce",
-    description:
-      "A student-led shopping platform offering stationery, gifting, and personalized products.",
-    whoItServes: "Students, young shoppers, and local customers.",
-    status: "LIVE / GROWING",
-    colorThemeLabel: "Coral pink / warm orange",
-    primaryColor: "#fb7185",
-    secondaryColor: "#f97316",
-    buttonText: "Explore SAKHII →",
-    href: "/universe/sakhii",
-    textSide: "right",
-  },
-  {
-    id: "04",
-    name: "Srustiki Moolam",
-    category: "Empowerment",
-    description:
-      "A women-focused platform for training, skill development, and creating meaningful opportunities.",
-    whoItServes: "Women, learners, and community organizations.",
-    status: "EARLY STAGE / CONCEPT",
-    colorThemeLabel: "Emerald green / gold",
-    primaryColor: "#10b981",
-    secondaryColor: "#eab308",
-    buttonText: "Explore Srustiki Moolam →",
-    href: "/universe/srustiki-moolam",
-    textSide: "left",
-  },
-  {
-    id: "05",
-    name: "pArI Shuddhi",
-    category: "Local Services",
-    description:
-      "A local milk-delivery service connecting households with reliable dairy delivery partners.",
-    whoItServes: "Households and local dairy partners.",
-    status: "EARLY STAGE",
-    colorThemeLabel: "Pearl white / fresh blue",
-    primaryColor: "#f8fafc",
-    secondaryColor: "#38bdf8",
-    buttonText: "Explore pArI Shuddhi →",
-    href: "/universe/pari-shuddhi",
-    textSide: "right",
-  },
-  {
-    id: "06",
-    name: "Sanchari",
-    category: "Travel & Discovery",
-    description:
-      "A travel guide for discovering destinations, local food, experiences, and entertainment.",
-    whoItServes: "Travelers, local explorers, and tourism businesses.",
-    status: "CONCEPT",
-    colorThemeLabel: "Sunset orange / turquoise",
-    primaryColor: "#f97316",
-    secondaryColor: "#14b8a6",
-    buttonText: "Explore Sanchari →",
-    href: "/universe/sanchari",
-    textSide: "left",
-  },
-  {
-    id: "07",
-    name: "pArI CRM & POS",
-    category: "Business Operations",
-    description:
-      "A business management platform for billing, inventory, customer management, and analytics.",
-    whoItServes: "Retailers, store owners, and business teams.",
-    status: "IN DEVELOPMENT",
-    colorThemeLabel: "Violet / electric blue",
-    primaryColor: "#8b5cf6",
-    secondaryColor: "#3b82f6",
-    buttonText: "Explore pArI CRM & POS →",
-    href: "/universe/pari-crm-pos",
-    textSide: "right",
-  },
-  {
-    id: "08",
-    name: "Real Estate Intelligence",
-    category: "Property & Maps",
-    description:
-      "A map-integrated platform for discovering, exploring, and understanding properties.",
-    whoItServes: "Property seekers, agents, and developers.",
-    status: "PLANNING / CONCEPT",
-    colorThemeLabel: "Earth green / gold",
-    primaryColor: "#22c55e",
-    secondaryColor: "#ca8a04",
-    buttonText: "Explore Real Estate →",
-    href: "/universe/real-estate-intelligence",
-    textSide: "left",
-  },
-  {
-    id: "09",
-    name: "VisionAI",
-    category: "AI Security",
-    description:
-      "An AI-powered CCTV management platform using computer vision and intelligent monitoring.",
-    whoItServes: "Businesses, institutions, and security teams.",
-    status: "PLANNING / CONCEPT",
-    colorThemeLabel: "Neon green / dark graphite",
-    primaryColor: "#39ff14",
-    secondaryColor: "#475569",
-    buttonText: "Explore VisionAI →",
-    href: "/universe/visionai",
-    textSide: "right",
-  },
-];
-
-function getStatusBadgeStyle(status: SrustiqServiceWorld["status"]) {
-  switch (status) {
-    case "LIVE":
-      return {
-        dot: "bg-emerald-400 shadow-[0_0_12px_#34d399]",
-        pill: "border-emerald-400/40 bg-emerald-500/15 text-emerald-200",
-      };
-    case "LIVE / GROWING":
-      return {
-        dot: "bg-teal-400 shadow-[0_0_12px_#2dd4bf]",
-        pill: "border-teal-400/40 bg-teal-500/15 text-teal-200",
-      };
-    case "IN DEVELOPMENT":
-      return {
-        dot: "bg-sky-400 shadow-[0_0_12px_#38bdf8]",
-        pill: "border-sky-400/40 bg-sky-500/15 text-sky-200",
-      };
-    case "EARLY STAGE":
-    case "EARLY STAGE / CONCEPT":
-      return {
-        dot: "bg-amber-400 shadow-[0_0_12px_#fbbf24]",
-        pill: "border-amber-400/40 bg-amber-500/15 text-amber-200",
-      };
-    default:
-      return {
-        dot: "bg-purple-400 shadow-[0_0_12px_#c084fc]",
-        pill: "border-purple-400/40 bg-purple-500/15 text-purple-200",
-      };
-  }
-}
+import { WorldStage } from "@/components/universe-experience/earth-model";
 
 function GlossyCursor() {
   const cursorRef = useRef<HTMLDivElement>(null);
@@ -221,7 +29,7 @@ function GlossyCursor() {
     };
 
     const handleLeaveWindow = (e: MouseEvent) => {
-      if (!e.relatedTarget && !(e as any).toElement) {
+      if (!e.relatedTarget && !(e as unknown as { toElement?: Node }).toElement) {
         setVisible(false);
       }
     };
@@ -299,11 +107,16 @@ function GlossyCursor() {
 }
 
 export default function HomePage() {
+  const router = useRouter();
   const [introFinished, setIntroFinished] = useState(false);
   const [hasScrolled, setHasScrolled] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [activeWorldStage, setActiveWorldStage] =
+    useState<WorldStage>("none");
+  const [isConverging, setIsConverging] = useState(false);
 
   const targetScrollRef = useRef(0);
+  const showcaseRef = useRef<HTMLElement | null>(null);
 
   const handleIntroComplete = useCallback(() => {
     setIntroFinished(true);
@@ -314,6 +127,23 @@ export default function HomePage() {
     targetScrollRef.current = Math.max(targetScrollRef.current, 60);
   }, []);
 
+  const handleExploreUniverse = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    if (isConverging) return;
+
+    setIsConverging(true);
+    // Notify EarthModel in 3D space to converge the 9 stones into the bigger Golden Stone
+    window.dispatchEvent(new CustomEvent("srustiq-converge"));
+
+    // Wait 2.15s so the user sees:
+    // 1) All 9 colored stones combine in front of Earth (0.0s - 0.85s)
+    // 2) The bigger Golden Glowy Stone form & spin (0.55s - 1.35s)
+    // 3) The blinding golden flash cover the entire screen (1.25s - 2.15s)
+    setTimeout(() => {
+      router.push("/universe");
+    }, 2150);
+  };
+
   useEffect(() => {
     document.documentElement.classList.add("md:cursor-none");
 
@@ -321,8 +151,20 @@ export default function HomePage() {
     let currentScroll = window.scrollY;
     let rafId: number;
 
+    const evaluateActiveWorldStage = () => {
+      const vh = window.innerHeight;
+      if (showcaseRef.current) {
+        const rect = showcaseRef.current.getBoundingClientRect();
+        if (rect.top <= vh * 0.15 && rect.bottom >= vh * 0.25) {
+          setActiveWorldStage("showcase");
+          return;
+        }
+      }
+      setActiveWorldStage("none");
+    };
+
     const handleWheel = (e: WheelEvent) => {
-      if (!introFinished) {
+      if (!introFinished || isConverging) {
         e.preventDefault();
         return;
       }
@@ -351,6 +193,7 @@ export default function HomePage() {
       const maxScroll =
         document.documentElement.scrollHeight - window.innerHeight || 1;
       setScrollProgress(Math.min(1, Math.max(0, window.scrollY / maxScroll)));
+      evaluateActiveWorldStage();
     };
 
     const smoothStep = () => {
@@ -374,10 +217,10 @@ export default function HomePage() {
       window.removeEventListener("scroll", handleNativeScroll);
       cancelAnimationFrame(rafId);
     };
-  }, [introFinished]);
+  }, [introFinished, isConverging]);
 
   return (
-    <div className="relative min-h-[1200vh] text-white selection:bg-white/20 md:cursor-none">
+    <div className="relative min-h-[320vh] text-white selection:bg-white/20 md:cursor-none overflow-hidden">
       <GlossyCursor />
 
       <style jsx global>{`
@@ -390,18 +233,39 @@ export default function HomePage() {
         onComplete={handleIntroComplete}
         scrollProgress={scrollProgress}
         hasScrolled={hasScrolled}
+        activeWorldStage={activeWorldStage}
         onScrollPromptClick={triggerFirstScrollStep}
       />
+
+      {/* DELAYED BLINDING GOLDEN FLASH THAT EXPANDS FROM THE NEW GOLDEN STONE TO COVER THE SCREEN */}
+      <AnimatePresence>
+        {isConverging && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.05 }}
+            animate={{ opacity: [0, 0, 0.95, 1], scale: [0.05, 0.25, 2.5, 60] }}
+            exit={{ opacity: 1 }}
+            transition={{
+              duration: 2.1,
+              times: [0, 0.55, 0.78, 1],
+              ease: "easeInOut",
+            }}
+            className="fixed inset-0 z-[99999] flex items-center justify-center pointer-events-none"
+          >
+            <div className="w-[360px] h-[360px] rounded-full bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-500 blur-[28px] shadow-[0_0_180px_rgba(253,224,71,1)]" />
+            <div className="absolute inset-0 bg-gradient-to-t from-amber-400 via-yellow-100 to-white opacity-95 blur-[50px]" />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Top Glassy Pill Navigation Bar — ONLY displays AFTER scrolling down */}
       <motion.header
         initial={{ opacity: 0, y: -20 }}
         animate={{
-          opacity: hasScrolled ? 1 : 0,
-          y: hasScrolled ? 0 : -20,
+          opacity: hasScrolled && !isConverging ? 1 : 0,
+          y: hasScrolled && !isConverging ? 0 : -20,
         }}
         transition={{ duration: 0.75, ease: "easeOut" }}
-        style={{ pointerEvents: hasScrolled ? "auto" : "none" }}
+        style={{ pointerEvents: hasScrolled && !isConverging ? "auto" : "none" }}
         className="srustiq-glass-nav fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 sm:px-12 py-6"
       >
         <Link
@@ -452,7 +316,7 @@ export default function HomePage() {
       </motion.header>
 
       <main className="relative z-30 pointer-events-none">
-        {/* SECTION 1: First Viewport Hero Controls (Preserved) */}
+        {/* SECTION 1: First Viewport Hero Controls */}
         <section className="h-screen w-full flex flex-col justify-end items-center pb-8 sm:pb-10 px-4">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -476,25 +340,19 @@ export default function HomePage() {
               <span className="hidden sm:inline-block w-12 h-[1px] bg-gradient-to-l from-transparent to-white/30" />
             </div>
 
-            {/* Two Action Buttons — Scrolls upward naturally with the page content */}
-            <div className="flex flex-wrap items-center justify-center gap-4 pointer-events-auto">
-              <Link
-                href="/universe"
-                className="px-8 py-4 rounded-full text-xs font-mono uppercase tracking-[0.24em] bg-gradient-to-b from-white to-slate-200 text-black font-semibold shadow-[0_0_35px_rgba(255,255,255,0.3)] hover:scale-[1.03] transition-all"
-              >
-                ENTER PRODUCT UNIVERSE &rarr;
-              </Link>
-              <Link
-                href="/vision"
-                className="px-8 py-4 rounded-full text-xs font-mono uppercase tracking-[0.24em] bg-white/[0.04] hover:bg-white/[0.09] border border-white/20 text-white backdrop-blur-xl transition-all"
-              >
-                READ OUR VISION
-              </Link>
-            </div>
+            <Link
+              href="/universe"
+              className="group relative inline-flex items-center gap-3 px-8 py-3.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/25 hover:border-white/50 backdrop-blur-2xl text-xs font-mono tracking-[0.26em] uppercase text-slate-100 shadow-[0_0_30px_rgba(255,255,255,0.08),inset_0_1px_1px_rgba(255,255,255,0.25)] transition-all duration-300"
+            >
+              <span>EXPLORE THE UNIVERSE</span>
+              <span className="text-slate-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform">
+                &#8599;
+              </span>
+            </Link>
           </motion.div>
         </section>
 
-        {/* SECTION 2: Upward Scrolling Glassy Cards (Preserved) */}
+        {/* SECTION 2: Upward Scrolling Glassy Cards + Action Buttons */}
         <section className="w-full flex flex-col items-center justify-center px-6 pt-24 pb-12 pointer-events-auto">
           <div className="max-w-5xl mx-auto w-full space-y-14">
             <div className="text-center space-y-4">
@@ -543,199 +401,55 @@ export default function HomePage() {
                 </div>
               ))}
             </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-4 pt-6">
+              <Link
+                href="/universe"
+                className="px-8 py-4 rounded-full text-xs font-mono uppercase tracking-[0.24em] bg-gradient-to-b from-white to-slate-200 text-black font-semibold shadow-[0_0_35px_rgba(255,255,255,0.3)] hover:scale-[1.03] transition-all"
+              >
+                ENTER PRODUCT UNIVERSE &rarr;
+              </Link>
+              <Link
+                href="/vision"
+                className="px-8 py-4 rounded-full text-xs font-mono uppercase tracking-[0.24em] bg-white/[0.04] hover:bg-white/[0.09] border border-white/20 text-white backdrop-blur-xl transition-all"
+              >
+                READ OUR VISION
+              </Link>
+            </div>
           </div>
         </section>
 
-        {/* SECTION 3: PROLONGED 9-STONES ORBITAL SHOWCASE (180vh scroll hold) */}
-        <section className="h-[180vh] w-full relative pointer-events-none">
-          <div className="sticky top-0 h-screen w-full flex flex-col items-center justify-end pb-12 px-6">
+        {/* SECTION 3: 9-STONES ORBITAL SHOWCASE + ORIGINAL BUTTON COLOR + 9-STONE FUSION */}
+        <section
+          ref={showcaseRef}
+          className="h-[130vh] w-full relative pointer-events-none"
+        >
+          <div className="sticky top-0 h-screen w-full flex flex-col items-center justify-end pb-14 sm:pb-16 px-6">
             <motion.div
-              animate={{ y: [0, 6, 0], opacity: [0.65, 1, 0.65] }}
-              transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
-              className="flex flex-col items-center gap-2 pointer-events-auto"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              animate={{ opacity: isConverging ? 0 : 1 }}
+              viewport={{ once: false, amount: 0.4 }}
+              transition={{ duration: 0.5, ease: "easeOut" }}
+              className="flex flex-col items-center gap-4 pointer-events-auto"
             >
               <span className="text-[10px] sm:text-xs font-mono uppercase tracking-[0.34em] text-slate-300/90 text-center">
-                Nine Orbiting Worlds &bull; Scroll to Enter Each Creation
+                Nine Worlds Orbiting in Harmony
               </span>
-              <span className="text-slate-400 text-xs">&darr;</span>
+
+              <a
+                href="/universe"
+                onClick={handleExploreUniverse}
+                className="group relative inline-flex items-center gap-3 px-8 py-3.5 rounded-full bg-white/[0.04] hover:bg-white/[0.1] border border-white/25 hover:border-white/50 backdrop-blur-2xl text-xs font-mono tracking-[0.26em] uppercase text-slate-100 shadow-[0_0_30px_rgba(255,255,255,0.08),inset_0_1px_1px_rgba(255,255,255,0.25)] transition-all duration-300 cursor-pointer"
+              >
+                <span>EXPLORE THE WORLD OF SRUSTIQ</span>
+                <span className="text-slate-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform">
+                  &#8599;
+                </span>
+              </a>
             </motion.div>
           </div>
         </section>
-
-        {/* SECTION 4: 9 ALTERNATING SERVICE STORYTELLING WORLDS (Earth Opposite Side to Text) */}
-        <div className="w-full pb-32">
-          {SRUSTIQ_SERVICES.map((service) => {
-            const isTextRight = service.textSide === "right";
-            const badgeStyle = getStatusBadgeStyle(service.status);
-
-            return (
-              <section
-                key={service.id}
-                className="min-h-[95vh] w-full flex items-center px-6 sm:px-12 lg:px-24 pointer-events-none"
-              >
-                <div
-                  className={`max-w-7xl mx-auto w-full flex ${
-                    isTextRight ? "justify-end" : "justify-start"
-                  }`}
-                >
-                  <motion.div
-                    initial={{
-                      opacity: 0,
-                      x: isTextRight ? 80 : -80,
-                      y: 30,
-                      filter: "blur(12px)",
-                    }}
-                    whileInView={{
-                      opacity: 1,
-                      x: 0,
-                      y: 0,
-                      filter: "blur(0px)",
-                    }}
-                    viewport={{ once: false, amount: 0.45 }}
-                    transition={{
-                      duration: 0.9,
-                      ease: [0.16, 1, 0.3, 1],
-                    }}
-                    className="relative w-full lg:w-[46%] py-10 sm:py-12 px-6 sm:px-10 rounded-[2.25rem] bg-gradient-to-b from-white/[0.04] to-black/40 border border-white/10 backdrop-blur-xl pointer-events-auto overflow-hidden"
-                    style={{
-                      boxShadow: `0 30px 90px -20px rgba(0,0,0,0.85), 0 0 60px -15px ${service.primaryColor}28, inset 0 1px 1px rgba(255,255,255,0.18)`,
-                    }}
-                  >
-                    {/* Glowing Side Pillar Facing the Earth */}
-                    <div
-                      className={`absolute top-10 bottom-10 w-[3px] rounded-full ${
-                        isTextRight ? "left-0" : "right-0"
-                      }`}
-                      style={{
-                        background: `linear-gradient(180deg, transparent, ${service.primaryColor}, ${service.secondaryColor}, transparent)`,
-                        boxShadow: `0 0 20px ${service.primaryColor}`,
-                      }}
-                    />
-
-                    {/* Ambient Dual-Tone Glow */}
-                    <div
-                      className="absolute -top-28 -right-28 w-72 h-72 rounded-full blur-[95px] pointer-events-none opacity-35"
-                      style={{
-                        background: `radial-gradient(circle, ${service.primaryColor}, ${service.secondaryColor})`,
-                      }}
-                    />
-
-                    {/* Header Row: Number, Category & Status Badge */}
-                    <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/10">
-                      <div className="flex items-center gap-3.5">
-                        <span
-                          className="font-mono text-xs sm:text-sm font-bold tracking-[0.25em] px-3 py-1 rounded-full border"
-                          style={{
-                            color: service.primaryColor,
-                            borderColor: `${service.primaryColor}50`,
-                            backgroundColor: `${service.primaryColor}14`,
-                          }}
-                        >
-                          {service.id} / 09
-                        </span>
-                        <span className="text-xs font-mono uppercase tracking-[0.28em] text-slate-300">
-                          {service.category}
-                        </span>
-                      </div>
-
-                      <div
-                        className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-[10px] font-mono uppercase tracking-[0.22em] ${badgeStyle.pill}`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${badgeStyle.dot}`}
-                        />
-                        <span>{service.status}</span>
-                      </div>
-                    </div>
-
-                    {/* Service Title & Description */}
-                    <div className="relative z-10 mt-7 space-y-4">
-                      <h2
-                        className="font-display text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight bg-clip-text text-transparent"
-                        style={{
-                          backgroundImage: `linear-gradient(135deg, #ffffff 25%, ${service.primaryColor} 100%)`,
-                        }}
-                      >
-                        {service.name}
-                      </h2>
-
-                      <p className="text-base sm:text-lg text-slate-200/95 leading-relaxed font-normal">
-                        {service.description}
-                      </p>
-                    </div>
-
-                    {/* Who It Serves & Atmosphere */}
-                    <div className="relative z-10 mt-8 pt-6 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <span className="block text-[10px] font-mono uppercase tracking-[0.26em] text-slate-400">
-                          WHO IT SERVES
-                        </span>
-                        <p className="mt-1.5 text-xs sm:text-sm text-slate-200 font-medium">
-                          {service.whoItServes}
-                        </p>
-                      </div>
-
-                      <div>
-                        <span className="block text-[10px] font-mono uppercase tracking-[0.26em] text-slate-400">
-                          WORLD ATMOSPHERE
-                        </span>
-                        <div className="mt-1.5 flex items-center gap-2">
-                          <span
-                            className="w-3 h-3 rounded-full border border-white/40"
-                            style={{
-                              background: `linear-gradient(135deg, ${service.primaryColor}, ${service.secondaryColor})`,
-                              boxShadow: `0 0 10px ${service.primaryColor}`,
-                            }}
-                          />
-                          <span className="text-xs font-mono text-slate-300">
-                            {service.colorThemeLabel}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Explore Button */}
-                    <div className="relative z-10 mt-9 flex flex-wrap items-center justify-between gap-4">
-                      {service.isExternal ? (
-                        <a
-                          href={service.href}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            background: `linear-gradient(135deg, ${service.primaryColor}35 0%, ${service.secondaryColor}30 100%)`,
-                            borderColor: `${service.primaryColor}80`,
-                            boxShadow: `0 0 30px -5px ${service.primaryColor}45`,
-                          }}
-                          className="inline-flex items-center gap-3 px-7 py-3.5 rounded-full border text-xs font-mono uppercase tracking-[0.24em] text-white hover:scale-[1.03] transition-all duration-300"
-                        >
-                          <span>{service.buttonText}</span>
-                        </a>
-                      ) : (
-                        <Link
-                          href={service.href}
-                          style={{
-                            background: `linear-gradient(135deg, ${service.primaryColor}35 0%, ${service.secondaryColor}30 100%)`,
-                            borderColor: `${service.primaryColor}80`,
-                            boxShadow: `0 0 30px -5px ${service.primaryColor}45`,
-                          }}
-                          className="inline-flex items-center gap-3 px-7 py-3.5 rounded-full border text-xs font-mono uppercase tracking-[0.24em] text-white hover:scale-[1.03] transition-all duration-300"
-                        >
-                          <span>{service.buttonText}</span>
-                        </Link>
-                      )}
-
-                      <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-slate-400/80">
-                        {isTextRight
-                          ? "← Earth anchored on Left"
-                          : "Earth anchored on Right →"}
-                      </span>
-                    </div>
-                  </motion.div>
-                </div>
-              </section>
-            );
-          })}
-        </div>
       </main>
     </div>
   );

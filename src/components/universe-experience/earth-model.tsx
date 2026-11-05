@@ -13,9 +13,12 @@ export type IntroPhase =
   | "emerge-from-q"
   | "ready-to-scroll";
 
+export type WorldStage = "none" | "showcase" | "prologue" | number | "epilogue";
+
 export interface ActiveWorldTheme {
   primary: string;
   secondary: string;
+  atmosphereBg: string;
   index: number;
   earthSide: "left" | "right" | "center";
 }
@@ -24,36 +27,35 @@ interface EarthModelProps {
   phase: IntroPhase;
   qElementRef: React.RefObject<HTMLSpanElement | null>;
   scrollProgress?: number;
+  activeWorldStage?: WorldStage;
   onActiveWorldChange?: (theme: ActiveWorldTheme | null) => void;
 }
 
 const INDIA_LON_OFFSET = -1.45;
 const INDIA_LAT_TILT = 0.32;
 
-export const FINALE_START = 0.14;
-export const FINALE_FULL = 0.19;
-export const STORYLANE_START = 0.32;
-export const STORYLANE_END = 0.96;
+export const FINALE_START = 0.56;
+export const FINALE_FULL = 0.68;
 
 export const ASTEROID_PALETTE = [
-  { name: "pArI", color: "#00f2fe", secondary: "#2563eb", emissive: "#0284c7" },
-  { name: "NAYANK", color: "#ef4444", secondary: "#1e3a8a", emissive: "#991b1b" },
-  { name: "SAKHII", color: "#fb7185", secondary: "#f97316", emissive: "#be123c" },
-  { name: "Srustiki Moolam", color: "#10b981", secondary: "#eab308", emissive: "#047857" },
-  { name: "pArI Shuddhi", color: "#f8fafc", secondary: "#38bdf8", emissive: "#0284c7" },
-  { name: "Sanchari", color: "#f97316", secondary: "#14b8a6", emissive: "#c2410c" },
-  { name: "pArI CRM & POS", color: "#8b5cf6", secondary: "#3b82f6", emissive: "#5b21b6" },
-  { name: "Real Estate Intelligence", color: "#22c55e", secondary: "#ca8a04", emissive: "#15803d" },
-  { name: "VisionAI", color: "#39ff14", secondary: "#334155", emissive: "#16a34a" },
+  { name: "pArI", color: "#00f2fe", secondary: "#2563eb", atmosphereBg: "#042f2e", emissive: "#0284c7" },
+  { name: "NAYANK", color: "#ef4444", secondary: "#1e3a8a", atmosphereBg: "#1e1b4b", emissive: "#991b1b" },
+  { name: "SAKHII", color: "#fb7185", secondary: "#f97316", atmosphereBg: "#3b0724", emissive: "#be123c" },
+  { name: "Srustiki Moolam", color: "#10b981", secondary: "#eab308", atmosphereBg: "#052e16", emissive: "#047857" },
+  { name: "pArI Shuddhi", color: "#f8fafc", secondary: "#38bdf8", atmosphereBg: "#082f49", emissive: "#0284c7" },
+  { name: "Sanchari", color: "#f97316", secondary: "#14b8a6", atmosphereBg: "#331807", emissive: "#c2410c" },
+  { name: "pArI CRM & POS", color: "#8b5cf6", secondary: "#3b82f6", atmosphereBg: "#21103d", emissive: "#5b21b6" },
+  { name: "Real Estate Intelligence", color: "#22c55e", secondary: "#ca8a04", atmosphereBg: "#142918", emissive: "#15803d" },
+  { name: "VisionAI", color: "#39ff14", secondary: "#334155", atmosphereBg: "#092618", emissive: "#16a34a" },
 ];
 
-// Realistic Crystalline Mineral Asteroid Geometry (Matching Reference Image)
 function createRealisticMineralAsteroidGeometry(
   seed: number,
   primaryHex: string,
-  secondaryHex: string
+  secondaryHex: string,
+  baseRadius = 0.128
 ): THREE.BufferGeometry {
-  const geo = new THREE.DodecahedronGeometry(0.125, 2);
+  const geo = new THREE.DodecahedronGeometry(baseRadius, 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const v = new THREE.Vector3();
 
@@ -293,15 +295,26 @@ export function EarthModel({
 }: EarthModelProps) {
   const earthGroupRef = useRef<THREE.Group>(null);
   const planetSpinGroupRef = useRef<THREE.Group>(null);
+  const orbitTiltGroupRef = useRef<THREE.Group>(null);
   const orbitRingRef = useRef<THREE.Group>(null);
   const stonesGroupRef = useRef<THREE.Group>(null);
+
+  const goldenStoneGroupRef = useRef<THREE.Group>(null);
+  const goldenLightRef = useRef<THREE.PointLight>(null);
+  const goldenStoneMeshRef = useRef<THREE.Mesh>(null);
+  const goldenStoneMatRef = useRef<THREE.MeshPhysicalMaterial>(null);
+  const goldenHaloRef = useRef<THREE.Mesh>(null);
+  const goldenBlastSphereRef = useRef<THREE.Mesh>(null);
 
   const { camera } = useThree();
   const { scene } = useGLTF("/models/earth.glb");
 
   const [hovered, setHovered] = useState(false);
+  const [isConverging, setIsConverging] = useState(false);
+
   const spinSpeedRef = useRef(0.28);
   const orbitAngleRef = useRef(0);
+  const convergenceTimeRef = useRef(0);
   const lastReportedKeyRef = useRef<string>("none");
 
   const mouse = useRef({ x: 0, y: 0 });
@@ -309,9 +322,25 @@ export function EarthModel({
   const dirVec = useMemo(() => new THREE.Vector3(), []);
   const worldStonePos = useMemo(() => new THREE.Vector3(), []);
 
+  const ORBIT_RADIUS = 1.22;
+
   const asteroidGeometries = useMemo(() => {
     return ASTEROID_PALETTE.map((stone, idx) =>
-      createRealisticMineralAsteroidGeometry(idx + 1, stone.color, stone.secondary)
+      createRealisticMineralAsteroidGeometry(
+        idx + 1,
+        stone.color,
+        stone.secondary,
+        0.128
+      )
+    );
+  }, []);
+
+  const goldenMasterStoneGeometry = useMemo(() => {
+    return createRealisticMineralAsteroidGeometry(
+      99,
+      "#fde047",
+      "#d97706",
+      0.26
     );
   }, []);
 
@@ -320,8 +349,17 @@ export function EarthModel({
       mouse.current.x = (e.clientX / window.innerWidth) * 2 - 1;
       mouse.current.y = -(e.clientY / window.innerHeight) * 2 + 1;
     };
+
+    const handleTriggerConverge = () => {
+      setIsConverging(true);
+    };
+
     window.addEventListener("mousemove", handleMouseMove, { passive: true });
-    return () => window.removeEventListener("mousemove", handleMouseMove);
+    window.addEventListener("srustiq-converge", handleTriggerConverge);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("srustiq-converge", handleTriggerConverge);
+    };
   }, []);
 
   const getQWorldPosition = () => {
@@ -345,6 +383,7 @@ export function EarthModel({
     return { x: worldPos.x, y: worldPos.y };
   };
 
+  // EXACT Earth normalization from Second Code (untouched native Earth colors, no offsetHSL)
   const normalizedScene = useMemo(() => {
     const clone = scene.clone(true);
 
@@ -385,35 +424,18 @@ export function EarthModel({
 
     const qWorld = getQWorldPosition();
 
-    const finaleFactor = THREE.MathUtils.smoothstep(
-      scrollProgress,
-      FINALE_START,
-      FINALE_FULL
-    );
+    if (isConverging) {
+      convergenceTimeRef.current += delta;
+    }
+    const ct = convergenceTimeRef.current;
 
-    const storyBlend =
-      THREE.MathUtils.smoothstep(
-        scrollProgress,
-        STORYLANE_START - 0.025,
-        STORYLANE_START + 0.015
-      ) *
-      (1 -
-        THREE.MathUtils.smoothstep(
-          scrollProgress,
-          STORYLANE_END - 0.01,
-          STORYLANE_END + 0.02
-        ));
+    const gatherPhase = THREE.MathUtils.smoothstep(ct, 0.0, 0.85);
+    const goldenFormPhase = THREE.MathUtils.smoothstep(ct, 0.55, 1.30);
+    const blastPhase = THREE.MathUtils.smoothstep(ct, 1.25, 2.05);
 
-    const isStorylane = storyBlend > 0.1;
-    const rawStoryFloat =
-      THREE.MathUtils.clamp(
-        (scrollProgress - STORYLANE_START) /
-          (STORYLANE_END - STORYLANE_START),
-        0,
-        0.9999
-      ) * 9;
-    const activeStoryIdx = Math.floor(rawStoryFloat);
-    const storyLocalProgress = rawStoryFloat - activeStoryIdx;
+    const finaleFactor = isConverging
+      ? 1
+      : THREE.MathUtils.smoothstep(scrollProgress, FINALE_START, FINALE_FULL);
 
     let targetCameraZ = 2.8;
     if (phase === "emerge-from-q") {
@@ -423,7 +445,7 @@ export function EarthModel({
       const midScrollZ = 3.15 + earlyProgress * 0.22;
       targetCameraZ = THREE.MathUtils.lerp(
         midScrollZ,
-        THREE.MathUtils.lerp(2.86, 2.75, storyBlend),
+        2.88 - goldenFormPhase * 0.35,
         finaleFactor
       );
     }
@@ -463,26 +485,17 @@ export function EarthModel({
       const baseTargetY = phase === "emerge-from-q" ? -0.12 : -0.18;
       const earlyProgress = Math.min(1, scrollProgress / FINALE_START);
       const normalScrollY = baseTargetY + floatWave + earlyProgress * 0.1;
-      const finaleY =
-        THREE.MathUtils.lerp(-0.1, -0.02, storyBlend) + floatWave;
+      const finaleY = -0.12 + floatWave;
       const targetY = THREE.MathUtils.lerp(
         normalScrollY,
         finaleY,
         finaleFactor
       );
 
-      // CORRECTED OPPOSITE PLACEMENT:
-      // When text is on the Right (even index: 0, 2, 4...), Earth goes to the LEFT (-0.62).
-      // When text is on the Left (odd index: 1, 3, 5...), Earth goes to the RIGHT (+0.62).
-      const isDesktop =
-        typeof window !== "undefined" && window.innerWidth >= 1024;
-      const sideSign = activeStoryIdx % 2 === 0 ? -1 : 1;
-      const targetX = isDesktop ? sideSign * 0.62 * storyBlend : 0;
-
       earthGroupRef.current.position.x = THREE.MathUtils.lerp(
         earthGroupRef.current.position.x,
-        targetX,
-        delta * 2.6
+        0,
+        delta * 3.0
       );
       earthGroupRef.current.position.y = THREE.MathUtils.lerp(
         earthGroupRef.current.position.y,
@@ -491,11 +504,7 @@ export function EarthModel({
       );
 
       const midScale = Math.max(0.78, 0.94 - earlyProgress * 0.12);
-      const targetScale = THREE.MathUtils.lerp(
-        midScale,
-        THREE.MathUtils.lerp(1.14, 1.06, storyBlend),
-        finaleFactor
-      );
+      const targetScale = THREE.MathUtils.lerp(midScale, 1.14, finaleFactor);
       const nextScale = THREE.MathUtils.lerp(
         earthGroupRef.current.scale.x,
         targetScale,
@@ -525,7 +534,7 @@ export function EarthModel({
       const targetSpin = hovered ? 0.62 : 0.25;
       spinSpeedRef.current = THREE.MathUtils.lerp(
         spinSpeedRef.current,
-        targetSpin,
+        targetSpin + gatherPhase * 1.4,
         delta * 2.5
       );
       planetSpinGroupRef.current.rotation.y += delta * spinSpeedRef.current;
@@ -536,31 +545,26 @@ export function EarthModel({
       );
     }
 
-    if (storyBlend > 0.05) {
-      const stepTransition = THREE.MathUtils.smoothstep(
-        storyLocalProgress,
-        0.78,
-        1.0
-      );
-      const effectiveStoneIdx =
-        activeStoryIdx + (activeStoryIdx < 8 ? stepTransition : 0);
+    // 9 Stones Orbit & Convergence Transitions (Preserved from First Code)
+    const ringSpeed = (hovered ? 0.44 : 0.26) + gatherPhase * 5.2;
+    orbitAngleRef.current += delta * ringSpeed;
 
-      const stoneAngle =
-        (effectiveStoneIdx / ASTEROID_PALETTE.length) * Math.PI * 2;
-      const facingBias = activeStoryIdx % 2 === 0 ? 0.24 : -0.24;
-      const targetRingAngle = -Math.PI * 0.5 - stoneAngle + facingBias;
-
-      const diff = Math.atan2(
-        Math.sin(targetRingAngle - orbitAngleRef.current),
-        Math.cos(targetRingAngle - orbitAngleRef.current)
+    if (orbitTiltGroupRef.current) {
+      orbitTiltGroupRef.current.position.z = THREE.MathUtils.lerp(
+        0,
+        1.22,
+        gatherPhase
       );
-      const freeSpin = delta * (hovered ? 0.44 : 0.28);
-      orbitAngleRef.current +=
-        freeSpin * (1 - storyBlend) +
-        diff * Math.min(1, delta * 4.8) * storyBlend;
-    } else {
-      const ringSpeed = hovered ? 0.44 : 0.28;
-      orbitAngleRef.current += delta * ringSpeed;
+      orbitTiltGroupRef.current.position.y = THREE.MathUtils.lerp(
+        0,
+        0.12,
+        gatherPhase
+      );
+      orbitTiltGroupRef.current.rotation.x = THREE.MathUtils.lerp(
+        1.32,
+        0.35,
+        gatherPhase
+      );
     }
 
     if (orbitRingRef.current) {
@@ -572,24 +576,32 @@ export function EarthModel({
       let frontStoneIndex = -1;
       let bestFrontScore = -999;
 
+      const currentOrbitRadius = ORBIT_RADIUS * (1 - gatherPhase);
+      const mergeFade = 1 - THREE.MathUtils.smoothstep(ct, 0.68, 0.98);
+
       for (let i = 0; i < children.length; i++) {
         const stoneHolder = children[i] as THREE.Group;
+        const angle = (i / ASTEROID_PALETTE.length) * Math.PI * 2;
+
+        stoneHolder.position.x = Math.cos(angle) * currentOrbitRadius;
+        stoneHolder.position.y = Math.sin(angle) * currentOrbitRadius;
+        stoneHolder.position.z = Math.sin(angle * 3 + ct * 8) * 0.08 * gatherPhase;
+
+        const targetStoneScale = finaleFactor * mergeFade;
         const currentStoneScale = THREE.MathUtils.lerp(
           stoneHolder.scale.x,
-          finaleFactor,
-          delta * 5.0
+          targetStoneScale,
+          delta * 8.0
         );
         stoneHolder.scale.setScalar(currentStoneScale);
 
-        const isLockedActive = isStorylane && i === activeStoryIdx;
-        const tumbleRate = isLockedActive ? 0.16 : 0.42;
-        stoneHolder.rotation.x += delta * tumbleRate;
-        stoneHolder.rotation.y += delta * (tumbleRate * 1.25);
+        stoneHolder.rotation.x += delta * (0.4 + (i % 3) * 0.15 + gatherPhase * 4);
+        stoneHolder.rotation.y += delta * (0.5 + (i % 2) * 0.2 + gatherPhase * 4);
 
         stoneHolder.getWorldPosition(worldStonePos);
         if (worldStonePos.z > 0.15) {
           const frontScore =
-            worldStonePos.z * 1.5 - Math.abs(worldStonePos.x) * 1.1;
+            worldStonePos.z * 1.5 - Math.abs(worldStonePos.x) * 1.2;
           if (frontScore > bestFrontScore) {
             bestFrontScore = frontScore;
             frontStoneIndex = i;
@@ -597,115 +609,81 @@ export function EarthModel({
         }
       }
 
-      const highlightedIdx = isStorylane ? activeStoryIdx : frontStoneIndex;
-
       for (let i = 0; i < children.length; i++) {
         const stoneMesh = children[i].children[0] as THREE.Mesh;
-        const haloMesh = children[i].children[1] as THREE.Mesh;
-
-        if (stoneMesh && finaleFactor > 0.15) {
-          const isHighlighted = i === highlightedIdx;
-
-          const targetMeshScale = isStorylane
-            ? isHighlighted
-              ? 2.25
-              : 0.58
-            : isHighlighted
-            ? 1.38
-            : 0.94;
-
+        if (stoneMesh && finaleFactor > 0.25) {
+          const isMiddle = i === frontStoneIndex && !isConverging;
+          const targetMeshScale = isMiddle ? 1.32 : 1.0;
           stoneMesh.scale.setScalar(
-            THREE.MathUtils.lerp(
-              stoneMesh.scale.x,
-              targetMeshScale,
-              delta * 5.0
-            )
+            THREE.MathUtils.lerp(stoneMesh.scale.x, targetMeshScale, delta * 4.5)
           );
-
-          const mat = stoneMesh.material as THREE.MeshPhysicalMaterial;
-          if (mat) {
-            const targetOpacity = isStorylane
-              ? isHighlighted
-                ? 1.0
-                : 0.32
-              : 1.0;
-            const targetEmissive = isStorylane
-              ? isHighlighted
-                ? 1.15
-                : 0.18
-              : isHighlighted
-              ? 0.85
-              : 0.55;
-            mat.opacity = THREE.MathUtils.lerp(
-              mat.opacity,
-              targetOpacity,
-              delta * 5.0
-            );
-            mat.emissiveIntensity = THREE.MathUtils.lerp(
-              mat.emissiveIntensity,
-              targetEmissive,
-              delta * 5.0
-            );
-          }
-
-          if (haloMesh) {
-            const haloMat = haloMesh.material as THREE.MeshBasicMaterial;
-            const targetHaloScale =
-              isStorylane && isHighlighted ? 2.6 : 1.0;
-            const targetHaloOpacity = isStorylane
-              ? isHighlighted
-                ? 0.44
-                : 0.05
-              : 0.24;
-
-            haloMesh.scale.setScalar(
-              THREE.MathUtils.lerp(
-                haloMesh.scale.x,
-                targetHaloScale,
-                delta * 5.0
-              )
-            );
-            if (haloMat) {
-              haloMat.opacity = THREE.MathUtils.lerp(
-                haloMat.opacity,
-                targetHaloOpacity,
-                delta * 5.0
-              );
-            }
-          }
         }
       }
 
-      if (finaleFactor > 0.25 && highlightedIdx !== -1) {
-        const stone = ASTEROID_PALETTE[highlightedIdx];
-        const earthSide: "left" | "right" | "center" = isStorylane
-          ? activeStoryIdx % 2 === 0
-            ? "left"
-            : "right"
-          : "center";
-        const key = `${highlightedIdx}-${earthSide}`;
-        if (key !== lastReportedKeyRef.current) {
-          lastReportedKeyRef.current = key;
-          onActiveWorldChange?.({
-            primary: stone.color,
-            secondary: stone.secondary,
-            index: highlightedIdx,
-            earthSide,
-          });
-        }
-      } else if (lastReportedKeyRef.current !== "none") {
-        lastReportedKeyRef.current = "none";
-        onActiveWorldChange?.(null);
+      const nextTheme =
+        !isConverging && finaleFactor > 0.35 && frontStoneIndex !== -1
+          ? ASTEROID_PALETTE[frontStoneIndex]
+          : null;
+
+      const nextKey = nextTheme ? `${frontStoneIndex}` : "none";
+
+      if (nextKey !== lastReportedKeyRef.current) {
+        lastReportedKeyRef.current = nextKey;
+        onActiveWorldChange?.(
+          nextTheme
+            ? {
+                primary: nextTheme.color,
+                secondary: nextTheme.secondary,
+                atmosphereBg: nextTheme.atmosphereBg,
+                index: frontStoneIndex,
+                earthSide: "center",
+              }
+            : null
+        );
       }
+    }
+
+    if (
+      goldenStoneGroupRef.current &&
+      goldenStoneMeshRef.current &&
+      goldenStoneMatRef.current &&
+      goldenHaloRef.current &&
+      goldenBlastSphereRef.current
+    ) {
+      const showGold = goldenFormPhase > 0.01;
+      goldenStoneGroupRef.current.visible = showGold;
+
+      // Keep golden light strictly at 0 until convergence forms so Earth never turns yellow!
+      if (goldenLightRef.current) {
+        goldenLightRef.current.intensity = showGold ? goldenFormPhase * 12.0 : 0;
+      }
+
+      const targetGoldScale = showGold
+        ? goldenFormPhase * (1.35 + blastPhase * 1.8)
+        : 0.0001;
+      goldenStoneGroupRef.current.scale.setScalar(targetGoldScale);
+
+      goldenStoneMeshRef.current.rotation.y += delta * (1.8 + blastPhase * 5.0);
+      goldenStoneMeshRef.current.rotation.x += delta * (1.1 + blastPhase * 3.0);
+
+      goldenStoneMatRef.current.emissiveIntensity =
+        2.2 + goldenFormPhase * 3.5 + Math.pow(blastPhase, 2) * 35.0;
+
+      const haloScale =
+        1.0 + Math.sin(state.clock.elapsedTime * 14) * 0.08 + blastPhase * 3.5;
+      goldenHaloRef.current.scale.setScalar(haloScale);
+
+      const blastScale =
+        blastPhase > 0.01 ? Math.pow(blastPhase, 2.2) * 28.0 : 0.0001;
+      goldenBlastSphereRef.current.scale.setScalar(blastScale);
     }
   });
 
   const showOrbits = phase === "emerge-from-q" || phase === "ready-to-scroll";
-  const ORBIT_RADIUS = 1.22;
 
   return (
     <group ref={earthGroupRef} scale={[0.0001, 0.0001, 0.0001]}>
-      {/* PLAIN EARTH GLOBE WITH NO CIRCULAR AURA/HALO */}
+      {/* PLAIN EARTH GLOBE FROM SECOND CODE (No extra lights or yellow tinting) */}
       <group
         ref={planetSpinGroupRef}
         rotation={[INDIA_LAT_TILT, INDIA_LON_OFFSET, 0]}
@@ -718,16 +696,63 @@ export function EarthModel({
         <primitive object={normalizedScene} />
       </group>
 
-      {/* Orbital Ring + Realistic Mineral Asteroids */}
+      {/* Golden Master Stone Convergence & Blast (Strictly hidden until triggered) */}
+      <group
+        ref={goldenStoneGroupRef}
+        visible={false}
+        position={[0, 0.12, 1.22]}
+        scale={[0.0001, 0.0001, 0.0001]}
+      >
+        <pointLight ref={goldenLightRef} color="#fde047" intensity={0} distance={6} />
+
+        <mesh ref={goldenStoneMeshRef} geometry={goldenMasterStoneGeometry}>
+          <meshPhysicalMaterial
+            ref={goldenStoneMatRef}
+            vertexColors
+            flatShading
+            color="#fde047"
+            emissive="#f59e0b"
+            emissiveIntensity={2.5}
+            roughness={0.18}
+            metalness={0.78}
+            clearcoat={1.0}
+            clearcoatRoughness={0.08}
+          />
+        </mesh>
+
+        <mesh ref={goldenHaloRef}>
+          <sphereGeometry args={[0.42, 32, 32]} />
+          <meshBasicMaterial
+            color="#fef08a"
+            transparent
+            opacity={0.45}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+          />
+        </mesh>
+
+        <mesh ref={goldenBlastSphereRef} scale={[0.0001, 0.0001, 0.0001]}>
+          <sphereGeometry args={[0.5, 32, 32]} />
+          <meshBasicMaterial
+            color="#fffbeb"
+            transparent
+            opacity={0.98}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+          />
+        </mesh>
+      </group>
+
+      {/* Orbital Ring + 9 Stones Logic from First Code */}
       {showOrbits && (
-        <group rotation={[1.32, -0.18, 0.08]}>
+        <group ref={orbitTiltGroupRef} rotation={[1.32, -0.18, 0.08]}>
           <group ref={orbitRingRef}>
-            <mesh>
+            <mesh visible={!isConverging}>
               <torusGeometry args={[ORBIT_RADIUS, 0.0038, 16, 200]} />
               <meshBasicMaterial color="#ffffff" transparent opacity={0.75} />
             </mesh>
 
-            <mesh rotation={[0.1, 0.18, 0]}>
+            <mesh rotation={[0.1, 0.18, 0]} visible={!isConverging}>
               <torusGeometry args={[1.08, 0.0016, 16, 180]} />
               <meshBasicMaterial color="#94a3b8" transparent opacity={0.24} />
             </mesh>
@@ -746,6 +771,7 @@ export function EarthModel({
                     <mesh geometry={asteroidGeometries[idx]}>
                       <meshPhysicalMaterial
                         vertexColors
+                        flatShading
                         transparent
                         opacity={1}
                         emissive={stone.emissive}
@@ -754,16 +780,6 @@ export function EarthModel({
                         metalness={0.45}
                         clearcoat={0.9}
                         clearcoatRoughness={0.15}
-                      />
-                    </mesh>
-                    <mesh>
-                      <sphereGeometry args={[0.155, 16, 16]} />
-                      <meshBasicMaterial
-                        color={stone.color}
-                        transparent
-                        opacity={0.28}
-                        blending={THREE.AdditiveBlending}
-                        depthWrite={false}
                       />
                     </mesh>
                   </group>

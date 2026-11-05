@@ -8,6 +8,7 @@ import {
   InfinityParticleBlast,
   IntroPhase,
   ActiveWorldTheme,
+  WorldStage,
   FINALE_START,
 } from "./earth-model";
 import { CosmicStarfield } from "./cosmic-starfield";
@@ -16,6 +17,8 @@ interface CinematicIntroProps {
   onComplete?: () => void;
   scrollProgress?: number;
   hasScrolled?: boolean;
+  activeWorldStage?: WorldStage;
+  isConverging?: boolean;
   onScrollPromptClick?: () => void;
 }
 
@@ -23,6 +26,7 @@ export function CinematicIntro({
   onComplete,
   scrollProgress = 0,
   hasScrolled = false,
+  activeWorldStage = "none",
   onScrollPromptClick,
 }: CinematicIntroProps) {
   const [phase, setPhase] = useState<IntroPhase>("infinity-form");
@@ -79,12 +83,12 @@ export function CinematicIntro({
   const showAmbientAtmosphere =
     phase === "emerge-from-q" || phase === "ready-to-scroll";
 
-  const isFinaleOrStorylane = scrollProgress > FINALE_START;
+  const isFinaleOrStorylane =
+    scrollProgress > FINALE_START || activeWorldStage !== "none";
   const dimOpacity = isFinaleOrStorylane
-    ? Math.max(0, 0.42 - (scrollProgress - FINALE_START) * 5.0)
-    : Math.max(0, Math.min((scrollProgress - 0.03) * 3.5, 0.42));
+    ? 0
+    : Math.max(0, Math.min((scrollProgress - 0.03) * 3.5, 0.38));
 
-  // Solid theme atmosphere filling the background when a service world is active
   const earthFocalX =
     activeWorld?.earthSide === "left"
       ? "28%"
@@ -104,31 +108,21 @@ export function CinematicIntro({
         }}
       />
 
-      {/* Solid Theme Atmosphere Filling the Background */}
+      {/* Full Solid-Rich Cosmic World Atmosphere (No Circular Earth Aura Shade) */}
       <div
-        className="absolute inset-0 pointer-events-none transition-all duration-700 ease-out"
+        className="absolute inset-0 pointer-events-none transition-all duration-1000 ease-out"
         style={{
-          opacity: activeWorld ? 0.98 : 0,
+          opacity: activeWorld ? 1 : 0,
           background: activeWorld
-            ? `radial-gradient(circle at ${earthFocalX} 52%, ${activeWorld.primary}65 0%, ${activeWorld.secondary}45 42%, #020308 85%)`
+            ? `radial-gradient(circle at ${earthFocalX} 50%, ${activeWorld.primary}58 0%, ${activeWorld.secondary}48 45%, ${activeWorld.atmosphereBg} 92%)`
             : "none",
-        }}
-      />
-
-      {/* Atmospheric Rim Glow Behind Earth Top Pole */}
-      <div
-        className="absolute top-[36%] -translate-x-1/2 w-[360px] h-[200px] rounded-full blur-[85px] pointer-events-none transition-all duration-700"
-        style={{
-          left: earthFocalX,
-          backgroundColor: activeWorld?.primary ?? "rgba(56, 189, 248, 0.25)",
-          opacity: showAmbientAtmosphere ? 0.52 : 0,
         }}
       />
 
       {/* Flowing Liquid Silver Water-Ribbon Waves */}
       <svg
         className="absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-1000"
-        style={{ opacity: showAmbientAtmosphere ? 0.6 : 0 }}
+        style={{ opacity: showAmbientAtmosphere ? 0.55 : 0 }}
         viewBox="0 0 1440 900"
         fill="none"
         preserveAspectRatio="none"
@@ -191,12 +185,12 @@ export function CinematicIntro({
           <ambientLight intensity={2.4} />
           <directionalLight
             position={[5, 4, 5]}
-            intensity={4.4}
+            intensity={4.6}
             color="#f8fafc"
           />
           <directionalLight
             position={[-4, -2, 3]}
-            intensity={2.1}
+            intensity={2.2}
             color={activeWorld?.primary ?? "#cbd5e1"}
           />
           <directionalLight
@@ -211,6 +205,7 @@ export function CinematicIntro({
               phase={phase}
               qElementRef={qLetterRef}
               scrollProgress={scrollProgress}
+              activeWorldStage={activeWorldStage}
               onActiveWorldChange={setActiveWorld}
             />
           </Suspense>
